@@ -1,0 +1,2085 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>남전도회 전자결재 시스템</title>
+<style>
+  :root {
+    --primary: #1e3a5f;
+    --primary-light: #2b5282;
+    --accent: #2563eb;
+    --success: #16a34a;
+    --danger: #dc2626;
+    --warning: #d97706;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #64748b;
+    --base-font: 15px;
+  }
+
+  * { box-sizing: border-box; }
+  html { font-size: var(--base-font); }
+  body {
+    margin: 0;
+    padding: 0 0 82px 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+
+  /* Header */
+  .app-header {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--primary); color: #fff;
+    padding: 10px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  .header-title {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-weight: 800; font-size: 1rem;
+  }
+  .sync-badge {
+    font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
+    background: rgba(255,255,255,0.16); color: #e2e8f0; font-weight: 600;
+  }
+  .sync-badge.online { background: #16a34a; color: #fff; }
+  .user-pill {
+    font-size: 0.74rem; padding: 3px 8px; border-radius: 999px;
+    background: rgba(255,255,255,0.22); color: #fff; font-weight: 600;
+    white-space: nowrap;
+  }
+  .header-actions {
+    display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+  }
+  .icon-btn {
+    border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.12);
+    color: #fff; border-radius: 8px; padding: 5px 8px; font-size: 0.82rem;
+    cursor: pointer; font-weight: 600;
+  }
+  .icon-btn:active { background: rgba(255,255,255,0.25); }
+
+  /* Login Gate Overlay */
+  .login-overlay {
+    position: fixed; inset: 0; z-index: 900;
+    background: linear-gradient(155deg, #1e3a5f 0%, #0f172a 100%);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .login-overlay.hidden { display: none; }
+  .login-card {
+    background: #fff; width: 100%; max-width: 390px;
+    border-radius: 16px; padding: 26px 22px;
+    box-shadow: 0 20px 45px rgba(0,0,0,0.32);
+  }
+  .login-logo { text-align: center; margin-bottom: 18px; }
+  .login-logo-ico {
+    width: 52px; height: 52px; border-radius: 14px;
+    background: #eff6ff; color: var(--primary);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 1.6rem; margin-bottom: 8px;
+  }
+  .login-title { margin: 0 0 4px; font-size: 1.2rem; font-weight: 800; color: var(--primary); }
+  .login-sub { margin: 0; font-size: 0.84rem; color: var(--muted); }
+  .login-err {
+    display: none; background: #fef2f2; border: 1px solid #fecaca;
+    color: #b91c1c; border-radius: 8px; padding: 8px 10px;
+    font-size: 0.83rem; margin-bottom: 10px; text-align: center; font-weight: 600;
+  }
+  .check-row {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 0.86rem; color: #334155; font-weight: 600;
+    margin: 8px 0 14px; cursor: pointer; user-select: none;
+  }
+  .check-row input[type="checkbox"] {
+    width: 17px; height: 17px; accent-color: var(--primary); cursor: pointer;
+  }
+  .login-footer-link {
+    text-align: center; margin-top: 12px;
+  }
+  .link-btn {
+    background: none; border: none; color: var(--muted);
+    font-size: 0.78rem; cursor: pointer; text-decoration: underline;
+  }
+  .app-locked .app-header,
+  .app-locked .container,
+  .app-locked .bottom-dock {
+    display: none !important;
+  }
+
+  /* Main Container */
+  .container { max-width: 860px; margin: 0 auto; padding: 14px; }
+  .tab-view { display: none; }
+  .tab-view.active { display: block; }
+
+  /* Card */
+  .card {
+    background: var(--card); border-radius: 14px;
+    padding: 16px; margin-bottom: 14px;
+    box-shadow: 0 1px 4px rgba(15,23,42,0.07);
+    border: 1px solid #e2e8f0;
+  }
+  .card-title {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    font-size: 1rem; font-weight: 800; color: var(--primary);
+    margin: 0 0 12px 0; padding-bottom: 8px;
+    border-bottom: 2px solid #e2e8f0;
+  }
+
+  /* Form Elements */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 560px) {
+    .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  }
+  .field { margin-bottom: 10px; }
+  .field label {
+    display: block; font-size: 0.83rem; font-weight: 700;
+    color: #334155; margin-bottom: 4px;
+  }
+  input[type="text"], input[type="password"], input[type="date"],
+  input[type="month"], input[type="number"], select, textarea {
+    width: 100%; padding: 9px 11px;
+    border: 1px solid var(--border); border-radius: 9px;
+    font-size: 0.94rem; font-family: inherit;
+    background: #fff; color: var(--text);
+  }
+  input[readonly] {
+    background: #f8fafc; color: #334155; font-weight: 600;
+  }
+  textarea { min-height: 92px; resize: vertical; }
+  .hint-text { font-size: 0.8rem; color: var(--muted); }
+
+  /* Buttons */
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn {
+    border: none; border-radius: 10px; padding: 10px 14px;
+    font-size: 0.92rem; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-flex { flex: 1; min-width: 110px; }
+  .btn-sm { padding: 6px 10px; font-size: 0.82rem; border-radius: 8px; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--border); }
+
+  /* Member Chips */
+  .chips-wrap { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; }
+  .member-chip {
+    padding: 6px 11px; border-radius: 999px; font-size: 0.86rem; font-weight: 600;
+    border: 1px solid #cbd5e1; background: #fff; color: #0f172a;
+    cursor: pointer; user-select: none; transition: all 0.12s;
+  }
+  .member-chip.associate { color: #94a3b8; border-color: #e2e8f0; background: #f8fafc; }
+  .member-chip.selected {
+    background: var(--primary); color: #fff !important; border-color: var(--primary);
+  }
+
+  /* Ledger Table (Editor) */
+  .ledger-row {
+    display: grid; grid-template-columns: 92px 1.6fr 1fr 1fr 1fr 34px; gap: 6px;
+    margin-bottom: 6px; align-items: center;
+  }
+  @media (max-width: 640px) {
+    .ledger-row { grid-template-columns: 1fr 1fr; background: #f8fafc; padding: 8px; border-radius: 9px; border: 1px solid #e2e8f0; }
+  }
+  .summary-bar {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+    padding: 10px; margin-top: 10px; text-align: center;
+  }
+  .summary-item span { display: block; font-size: 0.78rem; color: var(--muted); }
+  .summary-item strong { font-size: 1rem; color: var(--primary); }
+
+  /* Report List */
+  .filter-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .filter-bar select { width: auto; min-width: 120px; padding: 7px 10px; font-size: 0.88rem; }
+  .report-item {
+    border: 1px solid #e2e8f0; border-radius: 12px; padding: 13px;
+    margin-bottom: 10px; background: #fff; cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .report-item:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(37,99,235,0.08); }
+  .report-item.my-turn { border-left: 4px solid var(--accent); background: #f8fbff; }
+  .report-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .report-title { font-weight: 800; font-size: 0.98rem; color: var(--primary); }
+  .status-pill {
+    font-size: 0.76rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+  }
+  .st-draft { background: #e2e8f0; color: #334155; }
+  .st-wait { background: #fef3c7; color: #b45309; }
+  .st-done { background: #dcfce7; color: #15803d; }
+  .st-reject { background: #fee2e2; color: #b91c1c; }
+  .turn-badge {
+    font-size: 0.72rem; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+    background: var(--accent); color: #fff; margin-left: 4px;
+  }
+  .report-meta { font-size: 0.82rem; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* Preview / Print Sheet */
+  .paper {
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
+    padding: 22px 20px; color: #000;
+  }
+  .paper-head {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    margin-bottom: 14px; flex-wrap: wrap;
+  }
+  .paper-title { font-size: 1.35rem; font-weight: 900; letter-spacing: 1px; margin: 0 0 4px 0; }
+  .paper-sub { font-size: 0.88rem; color: #334155; }
+  .sign-table { border-collapse: collapse; font-size: 0.78rem; text-align: center; margin-left: auto; flex-shrink: 0; }
+  .sign-table th, .sign-table td { border: 1px solid #334155; padding: 4px 8px; min-width: 64px; }
+  .sign-table th { background: #f1f5f9; font-weight: 700; }
+  .sign-box { height: 48px; vertical-align: middle; }
+  .stamp {
+    display: inline-block; border: 2px solid #dc2626; color: #dc2626;
+    border-radius: 6px; padding: 1px 5px; font-weight: 800; font-size: 0.74rem; line-height: 1.2;
+  }
+  .doc-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 0.88rem; }
+  .doc-table th, .doc-table td { border: 1px solid #475569; padding: 7px 9px; vertical-align: top; }
+  .doc-table th { background: #f1f5f9; font-weight: 700; text-align: center; width: 17%; white-space: nowrap; }
+  .doc-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .doc-section-title { font-size: 0.94rem; font-weight: 800; margin: 14px 0 6px; color: var(--primary); }
+  .approve-panel {
+    background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px;
+    padding: 14px; margin-bottom: 14px;
+  }
+
+  /* Dues Table */
+  .dues-controls {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    justify-content: space-between; margin-bottom: 10px;
+  }
+  .dues-controls-left {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  }
+  .dues-controls select { width: auto; min-width: 112px; padding: 7px 10px; font-size: 0.88rem; }
+  .toggle-label {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px; border-radius: 9px; border: 1px solid var(--border);
+    background: #f8fafc; font-size: 0.84rem; font-weight: 700; color: #334155;
+    cursor: pointer; user-select: none;
+  }
+  .toggle-label input[type="checkbox"] {
+    width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; margin: 0;
+  }
+  .mode-badge {
+    font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .mode-badge.edit { background: #dcfce7; color: #15803d; }
+  .mode-badge.readonly { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+  .dues-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #cbd5e1; border-radius: 10px; }
+  .dues-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 680px; }
+  .dues-table th, .dues-table td { border: 1px solid #e2e8f0; padding: 7px 5px; text-align: center; }
+  .dues-table th { background: #1e3a5f; color: #fff; font-weight: 700; position: sticky; top: 0; }
+  .dues-table td.name-col {
+    text-align: left; padding-left: 10px; font-weight: 700; white-space: nowrap;
+    position: sticky; left: 0; background: #fff; z-index: 2; border-right: 2px solid #cbd5e1;
+  }
+  .dues-table th.name-col {
+    position: sticky; left: 0; z-index: 3; text-align: left; padding-left: 10px;
+  }
+  .dues-table tr.is-associate td.name-col { color: #94a3b8; font-weight: 600; }
+  .dues-cell {
+    cursor: pointer; user-select: none; font-size: 0.95rem; font-weight: 800;
+    transition: background 0.1s;
+  }
+  .dues-cell.paid { background: #dcfce7; color: #15803d; }
+  .dues-cell.unpaid { color: #cbd5e1; }
+  .dues-cell.editable:hover { background: #dbeafe; }
+  .dues-cell.locked { cursor: default; }
+  .dues-summary {
+    display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.84rem;
+    color: #334155; margin-top: 10px; padding: 10px 12px;
+    background: #f8fafc; border-radius: 10px; border: 1px solid #e2e8f0;
+  }
+
+  /* Bottom Dock */
+  .bottom-dock {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 120;
+    background: #fff; border-top: 1px solid #cbd5e1;
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    box-shadow: 0 -2px 10px rgba(15,23,42,0.08);
+  }
+  .dock-btn {
+    border: none; background: transparent; padding: 9px 4px 10px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    font-size: 0.76rem; font-weight: 700; color: var(--muted); cursor: pointer;
+  }
+  .dock-btn .ico { font-size: 1.2rem; }
+  .dock-btn.active { color: var(--primary); background: #eff6ff; }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 950;
+    background: rgba(15,23,42,0.55);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-box {
+    background: #fff; width: 100%; max-width: 400px;
+    border-radius: 14px; padding: 20px; box-shadow: 0 18px 40px rgba(0,0,0,0.28);
+  }
+  .modal-box h3 { margin: 0 0 12px; font-size: 1.05rem; color: var(--primary); }
+
+  /* Toast */
+  .toast {
+    position: fixed; left: 50%; bottom: 86px; transform: translateX(-50%);
+    background: rgba(15,23,42,0.92); color: #fff;
+    padding: 9px 16px; border-radius: 999px; font-size: 0.86rem; font-weight: 600;
+    z-index: 999; display: none; max-width: 92%; text-align: center;
+  }
+
+  /* Print Styles */
+  @media print {
+    body { background: #fff; padding: 0; }
+    .app-header, .bottom-dock, .no-print, .login-overlay, .modal-backdrop, .toast { display: none !important; }
+    .container { max-width: 100%; padding: 0; margin: 0; }
+    .tab-view { display: none !important; }
+    #tab-preview { display: block !important; }
+    .paper { border: none; padding: 0; box-shadow: none; }
+  }
+</style>
+</head>
+<body class="app-locked">
+
+<!-- Login Gate -->
+<div id="loginOverlay" class="login-overlay">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="login-logo-ico">🔐</div>
+      <h1 class="login-title">남전도회 전자결재 시스템</h1>
+      <p class="login-sub">각부 임원(회장·총무·회계) 및 담당교역자 전용</p>
+    </div>
+    <div id="loginErr" class="login-err"></div>
+    <div class="field">
+      <label for="loginUser">사용자 선택</label>
+      <select id="loginUser"></select>
+    </div>
+    <div class="field">
+      <label for="loginPassword">비밀번호</label>
+      <input type="password" id="loginPassword" inputmode="numeric" placeholder="비밀번호를 입력하세요" autocomplete="current-password">
+    </div>
+    <label class="check-row">
+      <input type="checkbox" id="rememberMe" checked>
+      <span>로그인 상태 유지 (이 기기에서 바로 입장)</span>
+    </label>
+    <button class="btn btn-primary" style="width:100%;" id="btnLogin" onclick="handleLogin()">로그인</button>
+  </div>
+</div>
+
+<!-- Header -->
+<header class="app-header no-print">
+  <div class="header-title">
+    <span>남전도회 전자결재</span>
+    <span id="syncBadge" class="sync-badge">연결 확인중</span>
+    <span id="userPill" class="user-pill"></span>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" title="글자 작게" onclick="changeFontSize(-1)">A-</button>
+    <button class="icon-btn" title="글자 크게" onclick="changeFontSize(1)">A+</button>
+    <button class="icon-btn" title="새로고침" onclick="syncFromServer(true)">🔄</button>
+    <button class="icon-btn" title="비밀번호 변경" onclick="openPwModal()">🔑</button>
+    <button class="icon-btn" title="서버 설정" onclick="openSettingsModal()">⚙️</button>
+    <button class="icon-btn" title="로그아웃" onclick="handleLogout()">로그아웃</button>
+  </div>
+</header>
+
+<main class="container">
+  <!-- TAB 1: 보고서 작성 -->
+  <section id="tab-write" class="tab-view active">
+    <div class="card">
+      <div class="card-title">
+        <span>📝 월례회 보고서 작성</span>
+        <button class="btn btn-outline btn-sm" onclick="resetForm()">+ 새 보고서</button>
+      </div>
+      <input type="hidden" id="f_docId">
+      <div id="editModeBanner" style="display:none; background:#fffbeb; border:1px solid #fde68a; color:#92400e; border-radius:9px; padding:9px 12px; font-size:0.84rem; font-weight:700; margin-bottom:12px;"></div>
+      <div class="grid-3">
+        <div class="field">
+          <label for="f_orgName">기관명</label>
+          <select id="f_orgName" onchange="onFormOrgChange(true)"></select>
+        </div>
+        <div class="field">
+          <label for="f_reportMonth">보고 연월</label>
+          <input type="month" id="f_reportMonth" onchange="onReportMonthChange()">
+        </div>
+        <div class="field">
+          <label for="f_reportDate">작성일</label>
+          <input type="date" id="f_reportDate">
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="f_worshipTime">예배 시간</label>
+          <input type="text" id="f_worshipTime" placeholder="예: 1월 03일(주일) 오후 5:00">
+        </div>
+        <div class="field">
+          <label for="f_worshipPlace">예배 장소</label>
+          <input type="text" id="f_worshipPlace" placeholder="예: 3층 중고등부실">
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="field">
+          <label for="f_leader">인도자</label>
+          <input type="text" id="f_leader" list="orgMemberDatalist" placeholder="예: 오현식 안수집사">
+        </div>
+        <div class="field">
+          <label for="f_hymn">찬송</label>
+          <input type="text" id="f_hymn" placeholder="예: 88장">
+        </div>
+        <div class="field">
+          <label for="f_prayerSelect">기도</label>
+          <select id="f_prayerSelect" onchange="onPrayerSelectChange()"></select>
+          <input type="text" id="f_prayer" style="display:none; margin-top:6px;" placeholder="기도자 성명 직접 입력">
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="f_preacher">설교자</label>
+          <input type="text" id="f_preacher" list="orgMemberDatalist" placeholder="예: 배봉섭 안수집사">
+        </div>
+        <div class="field">
+          <label for="f_scripture">말씀</label>
+          <input type="text" id="f_scripture" placeholder="예: 미가 5장 2~4절">
+        </div>
+      </div>
+      <datalist id="orgMemberDatalist"></datalist>
+
+      <div class="field">
+        <label>참석자 선택 (<span id="attendeeCountLabel">0</span>명) <span class="hint-text">· 검정: 정회원 / 회색: 준회원 (가나다순)</span></label>
+        <div id="memberChips" class="chips-wrap"></div>
+        <input type="text" id="f_attendees" style="margin-top:8px;" placeholder="참석자 명단 (위 이름 클릭 또는 직접 입력)" oninput="syncAttendeeCountFromText()">
+      </div>
+
+      <div class="field">
+        <label for="f_discussions">토의 및 광고사항</label>
+        <textarea id="f_discussions" placeholder="월례회 주요 토의사항 및 광고를 입력하세요."></textarea>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>💰 회계 보고</span>
+        <button class="btn btn-outline btn-sm" onclick="addLedgerRow()">+ 내역 추가</button>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="f_carryOver">전월 이월금 (원)</label>
+          <input type="number" id="f_carryOver" value="0" oninput="recalcLedger()">
+        </div>
+        <div class="field">
+          <label for="f_treasurer">회계 담당자</label>
+          <input type="text" id="f_treasurer" readonly>
+        </div>
+      </div>
+      <div id="ledgerContainer"></div>
+      <div class="summary-bar">
+        <div class="summary-item"><span>총수입 (이월포함)</span><strong id="sumIncome">0원</strong></div>
+        <div class="summary-item"><span>총지출</span><strong id="sumExpense">0원</strong></div>
+        <div class="summary-item"><span>차월 이월 잔액</span><strong id="sumBalance">0원</strong></div>
+      </div>
+
+      <div class="btn-row" style="margin-top:16px;">
+        <button class="btn btn-outline btn-flex" onclick="saveReport('작성중')">💾 임시저장</button>
+        <button class="btn btn-success btn-flex" id="btnSaveKeepApproval" style="display:none;" onclick="saveReport('KEEP', true)">✅ 수정 저장 (승인 유지)</button>
+        <button class="btn btn-primary btn-flex" id="btnSubmitReport" onclick="saveReport('회장결재대기')">📤 결재 상신</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: 결재함 -->
+  <section id="tab-list" class="tab-view">
+    <div class="card">
+      <div class="card-title"><span>📥 보고서 결재함</span></div>
+      <div class="filter-bar">
+        <select id="filterOrg" onchange="renderReportList()">
+          <option value="ALL">전체 기관</option>
+        </select>
+        <select id="filterStatus" onchange="renderReportList()">
+          <option value="ALL">전체 상태</option>
+          <option value="MY_TURN">내 결재 차례</option>
+          <option value="작성중">작성중</option>
+          <option value="회장결재대기">회장결재대기</option>
+          <option value="총회장결재대기">총회장결재대기</option>
+          <option value="교역자결재대기">교역자결재대기</option>
+          <option value="최종승인">최종승인</option>
+          <option value="반려">반려</option>
+        </select>
+      </div>
+      <div id="reportListContainer"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: 결재/인쇄 -->
+  <section id="tab-preview" class="tab-view">
+    <div id="approvePanel" class="approve-panel no-print" style="display:none;"></div>
+    <div class="btn-row no-print" style="margin:0 0 12px 0;">
+      <button class="btn btn-outline btn-sm" onclick="switchTab('list')">← 결재함으로</button>
+      <button class="btn btn-primary btn-sm" onclick="window.print()">🖨️ 인쇄 / PDF 저장</button>
+    </div>
+    <div id="paperContainer" class="paper">
+      <p class="hint-text" style="text-align:center; padding:30px 0;">결재함에서 보고서를 선택해 주세요.</p>
+    </div>
+  </section>
+
+  <!-- TAB 4: 회비납부 -->
+  <section id="tab-dues" class="tab-view">
+    <div class="card">
+      <div class="card-title">
+        <span>💳 남전도회 회비 납부 현황</span>
+        <span id="duesModeBadge" class="mode-badge readonly">🔒 열람 전용</span>
+      </div>
+
+      <div class="dues-controls">
+        <div class="dues-controls-left">
+          <select id="duesYear" onchange="renderDuesTable()"></select>
+          <select id="duesOrg" onchange="renderDuesTable()"></select>
+          <label class="toggle-label">
+            <input type="checkbox" id="hideAssociates" onchange="renderDuesTable()">
+            <span>준회원 안보임</span>
+          </label>
+        </div>
+        <span class="hint-text">정회원(검정) · 준회원(회색)</span>
+      </div>
+
+      <div class="dues-scroll">
+        <table class="dues-table">
+          <thead>
+            <tr>
+              <th class="name-col">성명 (직분)</th>
+              <th>1월</th><th>2월</th><th>3월</th><th>4월</th><th>5월</th><th>6월</th>
+              <th>7월</th><th>8월</th><th>9월</th><th>10월</th><th>11월</th><th>12월</th>
+              <th>개월</th>
+              <th>납부액</th>
+            </tr>
+          </thead>
+          <tbody id="duesTbody"></tbody>
+        </table>
+      </div>
+      <div id="duesSummary" class="dues-summary"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Bottom Navigation -->
+<nav class="bottom-dock no-print">
+  <button class="dock-btn active" data-tab="write" onclick="switchTab('write')">
+    <span class="ico">📝</span><span>보고서 작성</span>
+  </button>
+  <button class="dock-btn" data-tab="list" onclick="switchTab('list')">
+    <span class="ico">📥</span><span>결재함</span>
+  </button>
+  <button class="dock-btn" data-tab="preview" onclick="switchTab('preview')">
+    <span class="ico">🖨️</span><span>결재/인쇄</span>
+  </button>
+  <button class="dock-btn" data-tab="dues" onclick="switchTab('dues')">
+    <span class="ico">💳</span><span>회비납부</span>
+  </button>
+</nav>
+
+<!-- Password Change Modal -->
+<div id="pwModal" class="modal-backdrop">
+  <div class="modal-box">
+    <h3>🔑 내 비밀번호 변경</h3>
+    <div class="field">
+      <label for="curPw">현재 비밀번호</label>
+      <input type="password" id="curPw" placeholder="현재 비밀번호">
+    </div>
+    <div class="field">
+      <label for="newPw">새 비밀번호 (4자리 이상)</label>
+      <input type="password" id="newPw" placeholder="새 비밀번호">
+    </div>
+    <div class="field">
+      <label for="newPw2">새 비밀번호 확인</label>
+      <input type="password" id="newPw2" placeholder="새 비밀번호 다시 입력">
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-outline btn-flex" onclick="closePwModal()">취소</button>
+      <button class="btn btn-primary btn-flex" onclick="submitChangePassword()">변경 저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div id="settingsModal" class="modal-backdrop">
+  <div class="modal-box">
+    <h3>⚙️ 구글 시트(Apps Script) URL 설정</h3>
+    <div class="field">
+      <label for="scriptUrlInput">웹 앱 배포 URL</label>
+      <input type="text" id="scriptUrlInput" placeholder="https://script.google.com/macros/s/.../exec">
+      <p class="hint-text" style="margin-top:6px;">Apps Script에서 [배포 → 웹 앱]으로 생성된 주소를 입력해 주세요.</p>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-outline btn-flex" onclick="closeSettingsModal()">닫기</button>
+      <button class="btn btn-primary btn-flex" onclick="saveScriptUrl()">저장</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+// ===== 설정 및 상태 =====
+const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxlPf0LkGgglJv2CQvxV7l-1NqaJgDELxbv2UtZo7uCp3_R45ohASnKGbMprxwQuyJt/exec';
+const LS_URL_KEY = 'nam_script_url_v3';
+const LS_AUTH_KEY = 'nam_saved_auth_v3';
+const LS_LAST_USER_KEY = 'nam_last_user_v3';
+const LS_FONT_KEY = 'nam_font_size_v3';
+const MONTHLY_DUES_AMOUNT = 20000;
+
+
+const state = {
+  scriptUrl: localStorage.getItem(LS_URL_KEY) || DEFAULT_SCRIPT_URL,
+  loginUsers: [],
+  auth: null,       // { name, password }
+  user: null,       // { name, orgName, roles, label }
+  orgs: [],
+  members: [],
+  reports: [],
+  dues: {},
+  selectedDocId: null,
+  pendingDeleteId: null,
+  editingOriginalStatus: null,
+  currentTab: 'write',
+  activeModal: null,
+  lastBackAt: 0
+};
+
+// ===== 유틸리티 =====
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtMoney(n) {
+  return (Number(n) || 0).toLocaleString('ko-KR') + '원';
+}
+
+function todayIso() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function currentMonthIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function nowTimeHm() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function parseDateParts(val) {
+  if (!val) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+
+  // YYYY-MM-DD HH:mm 또는 YYYY.MM.DD HH:mm
+  let m = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2}))?/);
+  if (m) {
+    return {
+      y: Number(m[1]),
+      mo: Number(m[2]),
+      d: Number(m[3]),
+      hh: m[4] !== undefined ? Number(m[4]) : null,
+      mm: m[5] !== undefined ? Number(m[5]) : null
+    };
+  }
+  // YYYY-MM
+  m = s.match(/^(\d{4})[-./](\d{1,2})$/);
+  if (m) {
+    return { y: Number(m[1]), mo: Number(m[2]), d: null, hh: null, mm: null };
+  }
+  // 영문 Date 문자열(Fri Jan 01 2027 00:00:00 GMT+0900...) 또는 ISO 문자열
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) {
+    const hh = dt.getHours();
+    const mm = dt.getMinutes();
+    const hasTime = !(hh === 0 && mm === 0 && dt.getSeconds() === 0);
+    return {
+      y: dt.getFullYear(),
+      mo: dt.getMonth() + 1,
+      d: dt.getDate(),
+      hh: hasTime ? hh : null,
+      mm: hasTime ? mm : null
+    };
+  }
+  return null;
+}
+
+function fmtKoreanMonth(val) {
+  const p = parseDateParts(val);
+  if (!p) return String(val || '-');
+  return `${p.y}년 ${p.mo}월`;
+}
+
+function fmtKoreanDateTime(val) {
+  const p = parseDateParts(val);
+  if (!p) return String(val || '-');
+  if (p.d === null) return `${p.y}년 ${p.mo}월`;
+  if (p.hh !== null && p.mm !== null) {
+    return `${p.y}년 ${p.mo}월 ${p.d}일 ${String(p.hh).padStart(2, '0')}시 ${String(p.mm).padStart(2, '0')}분`;
+  }
+  return `${p.y}년 ${p.mo}월 ${p.d}일`;
+}
+
+function toInputMonth(val) {
+  const p = parseDateParts(val);
+  if (!p) return currentMonthIso();
+  return `${p.y}-${String(p.mo).padStart(2, '0')}`;
+}
+
+function toInputDate(val) {
+  const p = parseDateParts(val);
+  if (!p || p.d === null) return todayIso();
+  return `${p.y}-${String(p.mo).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+}
+
+function fmtStampDate(val) {
+  const p = parseDateParts(val);
+  if (p && p.d !== null) {
+    return `${String(p.mo).padStart(2, '0')}.${String(p.d).padStart(2, '0')}`;
+  }
+  return String(val || '').slice(5);
+}
+
+let toastTimer = null;
+function showToast(msg, ms = 2600) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.display = 'none'; }, ms);
+}
+
+function setSyncBadge(text, online) {
+  const el = document.getElementById('syncBadge');
+  el.textContent = text;
+  el.classList.toggle('online', Boolean(online));
+}
+
+function changeFontSize(delta) {
+  const cur = Number(localStorage.getItem(LS_FONT_KEY)) || 15;
+  const next = Math.min(20, Math.max(12, cur + delta));
+  localStorage.setItem(LS_FONT_KEY, String(next));
+  document.documentElement.style.setProperty('--base-font', next + 'px');
+}
+
+// ===== 서버 통신 =====
+async function apiPost(payload) {
+  if (!state.scriptUrl) {
+    throw new Error('서버 연결 URL이 설정되지 않았습니다.');
+  }
+  const res = await fetch(state.scriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  });
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch (e) {
+    throw new Error('서버 응답을 해석할 수 없습니다. Apps Script 배포 상태를 확인해 주세요.');
+  }
+  return json;
+}
+
+// ===== 로그인 및 인증 =====
+function renderLoginUsers() {
+  const sel = document.getElementById('loginUser');
+  const lastUser = localStorage.getItem(LS_LAST_USER_KEY) || '';
+  const list = Array.isArray(state.loginUsers) ? state.loginUsers : [];
+  if (!list.length) {
+    sel.innerHTML = '<option value="">로그인 목록을 불러오는 중...</option>';
+    return;
+  }
+  sel.innerHTML = list.map(u =>
+    `<option value="${escapeHtml(u.name)}">${escapeHtml(u.label || u.name)}</option>`
+  ).join('');
+  if (lastUser && list.some(u => u.name === lastUser)) {
+    sel.value = lastUser;
+  }
+}
+
+async function fetchLoginUsersFromServer() {
+  if (!state.scriptUrl) return;
+  try {
+    const res = await fetch(state.scriptUrl + '?action=loginList');
+    const json = await res.json();
+    if (json && json.ok && Array.isArray(json.users) && json.users.length) {
+      state.loginUsers = json.users;
+      renderLoginUsers();
+      showLoginError('');
+    } else if (!state.loginUsers.length) {
+      const sel = document.getElementById('loginUser');
+      if (sel) sel.innerHTML = '<option value="">목록 불러오기 실패</option>';
+      showLoginError('로그인 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    }
+  } catch (e) {
+    if (!state.loginUsers.length) {
+      const sel = document.getElementById('loginUser');
+      if (sel) sel.innerHTML = '<option value="">목록 불러오기 실패</option>';
+      showLoginError('네트워크 오류로 로그인 목록을 불러오지 못했습니다.');
+    }
+  }
+}
+
+function showLoginError(msg) {
+  const errEl = document.getElementById('loginErr');
+  if (!msg) {
+    errEl.style.display = 'none';
+    errEl.textContent = '';
+  } else {
+    errEl.textContent = msg;
+    errEl.style.display = 'block';
+  }
+}
+
+function enterApp(user, auth, data) {
+  state.user = user;
+  state.auth = auth;
+  state.orgs = Array.isArray(data.orgs) ? data.orgs : [];
+  state.members = Array.isArray(data.members) ? data.members : [];
+  state.reports = Array.isArray(data.reports) ? data.reports : [];
+  state.dues = data.dues || {};
+
+  localStorage.setItem(LS_LAST_USER_KEY, user.name);
+  document.getElementById('userPill').textContent = `${user.name} (${(user.roles || []).join('/') || '임원'})`;
+  setSyncBadge('구글시트 연결됨', true);
+
+  document.body.classList.remove('app-locked');
+  document.getElementById('loginOverlay').classList.add('hidden');
+  showLoginError('');
+
+  populateOrgSelects();
+  initDuesYears();
+  resetForm();
+  renderReportList();
+  renderDuesTable();
+  initAppHistory();
+}
+
+async function handleLogin(autoAuth = null) {
+  const btn = document.getElementById('btnLogin');
+  const name = autoAuth ? autoAuth.name : document.getElementById('loginUser').value;
+  const password = autoAuth ? autoAuth.password : document.getElementById('loginPassword').value.trim();
+  const remember = autoAuth ? true : document.getElementById('rememberMe').checked;
+
+  if (!state.scriptUrl) {
+    showLoginError('서버 연결 URL이 설정되어 있지 않습니다. 하단 설정에서 URL을 입력해 주세요.');
+    return;
+  }
+  if (!name || !password) {
+    showLoginError('사용자와 비밀번호를 모두 입력해 주세요.');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '인증 확인 중...';
+  showLoginError('');
+
+  try {
+    const res = await apiPost({ action: 'login', name, password });
+    if (!res.ok) {
+      if (autoAuth) {
+        localStorage.removeItem(LS_AUTH_KEY);
+      }
+      showLoginError(res.error || '비밀번호가 일치하지 않습니다.');
+      return;
+    }
+
+    const authObj = { name, password };
+    if (remember) {
+      localStorage.setItem(LS_AUTH_KEY, JSON.stringify(authObj));
+    } else {
+      localStorage.removeItem(LS_AUTH_KEY);
+    }
+
+    document.getElementById('loginPassword').value = '';
+    enterApp(res.user, authObj, res);
+    if (!autoAuth) showToast(`${res.user.name}님 환영합니다.`);
+  } catch (err) {
+    showLoginError('서버 연결 오류: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '로그인';
+  }
+}
+
+function handleLogout() {
+  localStorage.removeItem(LS_AUTH_KEY);
+  state.auth = null;
+  state.user = null;
+  state.selectedDocId = null;
+  state.currentTab = 'write';
+  state.activeModal = null;
+  state.lastBackAt = 0;
+  safeReplaceState({ view: 'login' });
+  document.getElementById('loginPassword').value = '';
+  document.body.classList.add('app-locked');
+  document.getElementById('loginOverlay').classList.remove('hidden');
+  renderLoginUsers();
+  showToast('로그아웃되었습니다.');
+}
+
+async function syncFromServer(showMsg = false) {
+  if (!state.auth) return;
+  setSyncBadge('동기화 중...', false);
+  try {
+    const res = await apiPost({ action: 'init', auth: state.auth });
+    if (!res.ok) {
+      if (res.error && res.error.includes('인증')) {
+        handleLogout();
+        showLoginError('비밀번호가 변경되었거나 인증이 만료되었습니다. 다시 로그인해 주세요.');
+      } else {
+        showToast(res.error || '동기화에 실패했습니다.');
+      }
+      setSyncBadge('동기화 오류', false);
+      return;
+    }
+    state.orgs = Array.isArray(res.orgs) ? res.orgs : [];
+    state.members = Array.isArray(res.members) ? res.members : [];
+    state.reports = Array.isArray(res.reports) ? res.reports : [];
+    state.dues = res.dues || {};
+
+    setSyncBadge('구글시트 연결됨', true);
+    populateOrgSelects();
+    renderMemberChips();
+    renderReportList();
+    renderDuesTable();
+    if (state.selectedDocId) renderPreview(state.selectedDocId);
+    if (showMsg) showToast('최신 데이터를 불러왔습니다.');
+  } catch (err) {
+    setSyncBadge('연결 오류', false);
+    if (showMsg) showToast('서버 연결에 실패했습니다.');
+  }
+}
+
+// ===== 비밀번호 변경 / 서버 설정 모달 =====
+function openPwModal() {
+  document.getElementById('curPw').value = '';
+  document.getElementById('newPw').value = '';
+  document.getElementById('newPw2').value = '';
+  document.getElementById('pwModal').classList.add('open');
+  state.activeModal = 'pw';
+  pushAppHistory(state.currentTab, state.selectedDocId, 'pw');
+}
+function closePwModal(fromHistory = false) {
+  document.getElementById('pwModal').classList.remove('open');
+  state.activeModal = null;
+  const curState = safeGetHistoryState();
+  // UI 버튼으로 닫은 경우 히스토리 스택의 모달 항목도 함께 정리
+  if (!fromHistory && curState && curState.modal === 'pw') {
+    try { window.history.back(); } catch (e) {}
+  }
+}
+
+function openSettingsModal() {
+  document.getElementById('scriptUrlInput').value = state.scriptUrl || '';
+  document.getElementById('settingsModal').classList.add('open');
+  state.activeModal = 'settings';
+  pushAppHistory(state.currentTab, state.selectedDocId, 'settings');
+}
+function closeSettingsModal(fromHistory = false) {
+  document.getElementById('settingsModal').classList.remove('open');
+  state.activeModal = null;
+  const curState = safeGetHistoryState();
+  if (!fromHistory && curState && curState.modal === 'settings') {
+    try { window.history.back(); } catch (e) {}
+  }
+}
+
+// ===== 비밀번호 변경 / 서버 URL 저장 =====
+async function submitChangePassword() {
+  const curPw = document.getElementById('curPw').value.trim();
+  const newPw = document.getElementById('newPw').value.trim();
+  const newPw2 = document.getElementById('newPw2').value.trim();
+
+  if (!curPw || !newPw || !newPw2) {
+    showToast('모든 항목을 입력해 주세요.');
+    return;
+  }
+  if (newPw.length < 4) {
+    showToast('새 비밀번호는 4자리 이상이어야 합니다.');
+    return;
+  }
+  if (newPw !== newPw2) {
+    showToast('새 비밀번호 확인이 일치하지 않습니다.');
+    return;
+  }
+  if (!state.auth || !state.auth.name) {
+    showToast('로그인 정보가 없습니다. 다시 로그인해 주세요.');
+    return;
+  }
+
+  try {
+    showToast('비밀번호 변경 중...');
+    const res = await apiPost({
+      action: 'changePassword',
+      auth: { name: state.auth.name, password: curPw },
+      newPassword: newPw
+    });
+    if (!res.ok) {
+      showToast(res.error || '비밀번호 변경에 실패했습니다.');
+      return;
+    }
+    state.auth = { name: state.auth.name, password: newPw };
+    if (localStorage.getItem(LS_AUTH_KEY)) {
+      localStorage.setItem(LS_AUTH_KEY, JSON.stringify(state.auth));
+    }
+    closePwModal();
+    showToast('비밀번호가 변경되었습니다.');
+  } catch (err) {
+    showToast('비밀번호 변경 오류: ' + err.message);
+  }
+}
+
+function saveScriptUrl() {
+  const raw = document.getElementById('scriptUrlInput').value.trim();
+  if (raw && !raw.startsWith('https://')) {
+    showToast('https://로 시작하는 Apps Script 웹 앱 URL을 입력해 주세요.');
+    return;
+  }
+  state.scriptUrl = raw || DEFAULT_SCRIPT_URL;
+  if (raw) {
+    localStorage.setItem(LS_URL_KEY, raw);
+  } else {
+    localStorage.removeItem(LS_URL_KEY);
+  }
+  closeSettingsModal();
+  fetchLoginUsersFromServer();
+  if (state.auth) {
+    syncFromServer(true);
+  } else {
+    showToast('서버 연결 URL이 저장되었습니다.');
+  }
+}
+
+// ===== 기관 / 회원 / 회비 / 예배 기본값 헬퍼 =====
+function getOrgNames() {
+  const names = state.orgs.map(o => String(o.name || '').trim()).filter(Boolean);
+  const unique = [...new Set(names)];
+  return unique.length ? unique : ['제1남전도회', '제2남전도회'];
+}
+
+function getOrgInfo(orgName) {
+  return state.orgs.find(o => o.name === orgName) || {
+    id: '',
+    name: orgName || '',
+    secretary: '',
+    treasurer: '',
+    president: '',
+    generalPresident: '',
+    pastor: ''
+  };
+}
+
+function populateOrgSelects() {
+  const orgNames = getOrgNames();
+  const userOrg = state.user && orgNames.includes(state.user.orgName) ? state.user.orgName : orgNames[0];
+
+  const fOrg = document.getElementById('f_orgName');
+  const prevFormOrg = fOrg.value;
+  fOrg.innerHTML = orgNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  fOrg.value = orgNames.includes(prevFormOrg) ? prevFormOrg : userOrg;
+
+  const filterOrg = document.getElementById('filterOrg');
+  const prevFilterOrg = filterOrg.value;
+  filterOrg.innerHTML = '<option value="ALL">전체 기관</option>' +
+    orgNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  filterOrg.value = (prevFilterOrg === 'ALL' || orgNames.includes(prevFilterOrg)) ? prevFilterOrg : 'ALL';
+
+  const duesOrg = document.getElementById('duesOrg');
+  const prevDuesOrg = duesOrg.value;
+  duesOrg.innerHTML = orgNames.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  duesOrg.value = orgNames.includes(prevDuesOrg) ? prevDuesOrg : userOrg;
+}
+
+function getSortedOrgMembers(orgName) {
+  return state.members
+    .filter(m => m.orgName === orgName)
+    .map(m => ({
+      ...m,
+      fullName: `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim()
+    }))
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
+}
+
+function getDuesPaidMonths(year, orgName, fullName) {
+  const key = `${year}|${orgName}|${fullName}`;
+  return Array.isArray(state.dues[key]) ? state.dues[key] : [];
+}
+
+function isRegularMember(orgName, fullName, baseYear) {
+  const y = Number(baseYear) || new Date().getFullYear();
+  const curPaid = getDuesPaidMonths(String(y), orgName, fullName);
+  const prevPaid = getDuesPaidMonths(String(y - 1), orgName, fullName);
+  if (curPaid.length > 0 || prevPaid.length > 0) return true;
+
+  const mem = state.members.find(m =>
+    m.orgName === orgName && `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim() === fullName
+  );
+  return Boolean(mem && mem.active);
+}
+
+function getFirstSundayTimeStr(ym) {
+  const p = parseDateParts(ym);
+  if (!p) return '';
+  const firstDay = new Date(p.y, p.mo - 1, 1);
+  const dayOfWeek = firstDay.getDay(); // 0: 일요일
+  const sunDate = dayOfWeek === 0 ? 1 : (8 - dayOfWeek);
+  return `${p.mo}월 ${String(sunDate).padStart(2, '0')}일(주일) 오후 5:00`;
+}
+
+function getDefaultWorshipPlace(orgName) {
+  const name = String(orgName || '');
+  if (name.includes('1남전도회')) return '3층 중고등부실';
+  if (name.includes('2남전도회')) return '청년2부실';
+  return '';
+}
+
+function populateMemberRoleInputs(orgName, prayerValue = undefined) {
+  const members = getSortedOrgMembers(orgName);
+
+  const datalist = document.getElementById('orgMemberDatalist');
+  if (datalist) {
+    datalist.innerHTML = members.map(m => `<option value="${escapeHtml(m.fullName)}"></option>`).join('');
+  }
+
+  const sel = document.getElementById('f_prayerSelect');
+  const input = document.getElementById('f_prayer');
+  if (!sel || !input) return;
+
+  const targetVal = prayerValue !== undefined ? String(prayerValue || '').trim() : input.value.trim();
+  const memberNames = members.map(m => m.fullName);
+
+  sel.innerHTML =
+    '<option value="">-- 기도자 선택 --</option>' +
+    memberNames.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('') +
+    '<option value="__CUSTOM__">직접 입력...</option>';
+
+  if (!targetVal) {
+    sel.value = '';
+    input.value = '';
+    input.style.display = 'none';
+  } else if (memberNames.includes(targetVal)) {
+    sel.value = targetVal;
+    input.value = targetVal;
+    input.style.display = 'none';
+  } else {
+    sel.value = '__CUSTOM__';
+    input.value = targetVal;
+    input.style.display = 'block';
+  }
+}
+
+function onPrayerSelectChange() {
+  const sel = document.getElementById('f_prayerSelect');
+  const input = document.getElementById('f_prayer');
+  if (!sel || !input) return;
+
+  if (sel.value === '__CUSTOM__') {
+    input.value = '';
+    input.style.display = 'block';
+    input.focus();
+  } else {
+    input.value = sel.value;
+    input.style.display = 'none';
+  }
+}
+
+// ===== 모바일 뒤로 가기 (History API) 관리 =====
+function safeGetHistoryState() {
+  try {
+    return window.history ? window.history.state : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function safeReplaceState(data) {
+  try {
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(data, '');
+    }
+  } catch (e) {
+    // 샌드박스 iframe 미리보기 등에서는 History API 예외를 무시
+  }
+}
+
+function safePushState(data) {
+  try {
+    if (window.history && window.history.pushState) {
+      window.history.pushState(data, '');
+    }
+  } catch (e) {
+    // 샌드박스 iframe 미리보기 등에서는 예외 무시
+  }
+}
+
+function initAppHistory() {
+  state.currentTab = 'write';
+  state.activeModal = null;
+  state.lastBackAt = 0;
+  // 최하단 종료 가드와 기본 화면 상태를 쌓아 뒤로 가기 시 즉시 이탈 방지
+  safeReplaceState({ view: 'rootGuard' });
+  safePushState({ view: 'app', tab: 'write', docId: null, modal: null });
+}
+
+function pushAppHistory(tabName, docId = null, modalName = null) {
+  const cur = safeGetHistoryState() || {};
+  if (
+    cur.view === 'app' &&
+    cur.tab === tabName &&
+    (cur.docId || null) === (docId || null) &&
+    (cur.modal || null) === (modalName || null)
+  ) {
+    return;
+  }
+  safePushState({ view: 'app', tab: tabName, docId: docId || null, modal: modalName || null });
+}
+
+function handlePopState(event) {
+  if (!state.user) return;
+  const st = event && event.state;
+
+  // 최하단 화면에서 뒤로 가기 눌렀을 때: 2초 내 재입력 시 종료, 아니면 안내 토스트
+  if (!st || st.view === 'rootGuard') {
+    const now = Date.now();
+    if (now - state.lastBackAt < 2000) {
+      try { window.history.back(); } catch (e) {}
+      return;
+    }
+    state.lastBackAt = now;
+    safePushState({
+      view: 'app',
+      tab: state.currentTab || 'write',
+      docId: state.currentTab === 'preview' ? (state.selectedDocId || null) : null,
+      modal: null
+    });
+    showToast('한 번 더 뒤로 가기를 누르면 앱이 종료됩니다.');
+    return;
+  }
+
+  if (st.view === 'app') {
+    state.lastBackAt = 0;
+    const targetModal = st.modal || null;
+    document.getElementById('pwModal').classList.toggle('open', targetModal === 'pw');
+    document.getElementById('settingsModal').classList.toggle('open', targetModal === 'settings');
+    state.activeModal = targetModal;
+
+    const targetTab = st.tab || 'write';
+    const tabChanged = state.currentTab !== targetTab;
+    const docChanged = targetTab === 'preview' && (state.selectedDocId || null) !== (st.docId || null);
+
+    if (targetTab === 'preview') {
+      state.selectedDocId = st.docId || null;
+      state.pendingDeleteId = null;
+      renderPreview(state.selectedDocId);
+    }
+    if (tabChanged || docChanged) {
+      switchTab(targetTab, { fromHistory: true });
+    }
+  }
+}
+
+// ===== 탭 전환 =====
+function switchTab(tabName, options = {}) {
+  const fromHistory = Boolean(options && options.fromHistory);
+  document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.dock-btn').forEach(b => b.classList.remove('active'));
+  const target = document.getElementById('tab-' + tabName);
+  if (target) target.classList.add('active');
+  const btn = document.querySelector(`.dock-btn[data-tab="${tabName}"]`);
+  if (btn) btn.classList.add('active');
+
+  state.currentTab = tabName;
+  if (!fromHistory) {
+    state.lastBackAt = 0;
+    pushAppHistory(tabName, tabName === 'preview' ? state.selectedDocId : null, null);
+  }
+
+  if (tabName === 'list') renderReportList();
+  if (tabName === 'dues') renderDuesTable();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function onReportMonthChange() {
+  const docId = document.getElementById('f_docId').value.trim();
+  const ym = document.getElementById('f_reportMonth').value;
+  if (!docId && ym) {
+    document.getElementById('f_worshipTime').value = getFirstSundayTimeStr(ym);
+  }
+  renderMemberChips();
+}
+
+// ===== TAB 1: 보고서 작성 =====
+function resetForm() {
+  document.getElementById('f_docId').value = '';
+  state.editingOriginalStatus = null;
+  const banner = document.getElementById('editModeBanner');
+  if (banner) { banner.style.display = 'none'; banner.textContent = ''; }
+  const keepBtn = document.getElementById('btnSaveKeepApproval');
+  if (keepBtn) keepBtn.style.display = 'none';
+  const submitBtn = document.getElementById('btnSubmitReport');
+  if (submitBtn) submitBtn.textContent = '📤 결재 상신';
+
+  const orgNames = getOrgNames();
+  const defaultOrg = (state.user && orgNames.includes(state.user.orgName)) ? state.user.orgName : orgNames[0];
+  const ym = currentMonthIso();
+  document.getElementById('f_orgName').value = defaultOrg;
+  document.getElementById('f_reportMonth').value = ym;
+  document.getElementById('f_reportDate').value = todayIso();
+  document.getElementById('f_worshipTime').value = getFirstSundayTimeStr(ym);
+  document.getElementById('f_hymn').value = '';
+  document.getElementById('f_scripture').value = '';
+  document.getElementById('f_attendees').value = '';
+  document.getElementById('f_discussions').value = '';
+  document.getElementById('f_carryOver').value = '0';
+
+  document.getElementById('ledgerContainer').innerHTML = '';
+  addLedgerRow();
+  onFormOrgChange(true);
+  syncAttendeeCountFromText();
+  recalcLedger();
+}
+
+function onFormOrgChange(applyDefaults = true) {
+  const orgName = document.getElementById('f_orgName').value;
+  const info = getOrgInfo(orgName);
+  document.getElementById('f_treasurer').value = info.treasurer || '';
+
+  if (applyDefaults) {
+    document.getElementById('f_worshipPlace').value = getDefaultWorshipPlace(orgName);
+    document.getElementById('f_leader').value = info.secretary || info.president || '';
+    document.getElementById('f_preacher').value = info.president || info.secretary || '';
+    populateMemberRoleInputs(orgName, '');
+  } else {
+    populateMemberRoleInputs(orgName);
+  }
+  renderMemberChips();
+}
+
+function renderMemberChips() {
+  const orgName = document.getElementById('f_orgName').value;
+  const reportMonthVal = document.getElementById('f_reportMonth').value || currentMonthIso();
+  const baseYear = Number(reportMonthVal.slice(0, 4)) || new Date().getFullYear();
+  const members = getSortedOrgMembers(orgName);
+  const selectedSet = new Set(
+    document.getElementById('f_attendees').value
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+  );
+
+  const wrap = document.getElementById('memberChips');
+  if (!members.length) {
+    wrap.innerHTML = '<span class="hint-text">등록된 회원이 없습니다.</span>';
+    return;
+  }
+  wrap.innerHTML = members.map(m => {
+    const regular = isRegularMember(orgName, m.fullName, baseYear);
+    const isSel = selectedSet.has(m.fullName);
+    const cls = `member-chip ${regular ? '' : 'associate'} ${isSel ? 'selected' : ''}`;
+    return `<button type="button" class="${cls}" onclick="toggleMemberChip('${escapeHtml(m.fullName)}')">${escapeHtml(m.fullName)}</button>`;
+  }).join('');
+}
+
+function toggleMemberChip(fullName) {
+  const input = document.getElementById('f_attendees');
+  const list = input.value.split(',').map(s => s.trim()).filter(Boolean);
+  const idx = list.indexOf(fullName);
+  if (idx >= 0) list.splice(idx, 1);
+  else list.push(fullName);
+  input.value = list.join(', ');
+  syncAttendeeCountFromText();
+  renderMemberChips();
+}
+
+function syncAttendeeCountFromText() {
+  const list = document.getElementById('f_attendees').value
+    .split(',').map(s => s.trim()).filter(Boolean);
+  document.getElementById('attendeeCountLabel').textContent = String(list.length);
+}
+
+function addLedgerRow(item = {}) {
+  const box = document.getElementById('ledgerContainer');
+  const div = document.createElement('div');
+  div.className = 'ledger-row';
+  div.innerHTML = `
+    <input type="text" class="lg-date" placeholder="날짜(01/05)" value="${escapeHtml(item.date || '')}">
+    <input type="text" class="lg-desc" placeholder="적요(내역)" value="${escapeHtml(item.desc || '')}">
+    <input type="number" class="lg-inc" placeholder="수입" value="${item.income || ''}" oninput="recalcLedger()">
+    <input type="number" class="lg-exp" placeholder="지출" value="${item.expense || ''}" oninput="recalcLedger()">
+    <input type="text" class="lg-note" placeholder="비고" value="${escapeHtml(item.note || '')}">
+    <button type="button" class="btn btn-outline btn-sm" style="padding:6px; color:#dc2626;" title="행 삭제" onclick="this.parentElement.remove(); recalcLedger();">✕</button>
+  `;
+  box.appendChild(div);
+}
+
+function recalcLedger() {
+  const carry = Number(document.getElementById('f_carryOver').value) || 0;
+  const rows = [];
+  let rowIncome = 0;
+  let rowExpense = 0;
+
+  document.querySelectorAll('#ledgerContainer .ledger-row').forEach(rowEl => {
+    const date = rowEl.querySelector('.lg-date').value.trim();
+    const desc = rowEl.querySelector('.lg-desc').value.trim();
+    const income = Number(rowEl.querySelector('.lg-inc').value) || 0;
+    const expense = Number(rowEl.querySelector('.lg-exp').value) || 0;
+    const note = rowEl.querySelector('.lg-note').value.trim();
+    if (date || desc || income || expense || note) {
+      rows.push({ date, desc, income, expense, note });
+      rowIncome += income;
+      rowExpense += expense;
+    }
+  });
+
+  const inc = carry + rowIncome;
+  const exp = rowExpense;
+  const bal = inc - exp;
+
+  document.getElementById('sumIncome').textContent = fmtMoney(inc);
+  document.getElementById('sumExpense').textContent = fmtMoney(exp);
+  document.getElementById('sumBalance').textContent = fmtMoney(bal);
+
+  return { carry, inc, exp, bal, rows };
+}
+
+async function saveReport(status, keepApproval = false) {
+  const orgName = document.getElementById('f_orgName').value;
+  const reportMonth = document.getElementById('f_reportMonth').value;
+  if (!orgName || !reportMonth) {
+    showToast('기관명과 보고 연월을 입력해 주세요.');
+    return;
+  }
+  const calc = recalcLedger();
+  const attendeesText = document.getElementById('f_attendees').value.trim();
+  const attendeeCount = attendeesText ? attendeesText.split(',').map(s => s.trim()).filter(Boolean).length : 0;
+  const existingId = document.getElementById('f_docId').value.trim();
+  const existingRep = existingId ? state.reports.find(r => r.docId === existingId) : null;
+  const docId = existingId || (`DOC_${Date.now()}`);
+  const orgInfo = getOrgInfo(orgName);
+
+  const preserveStamps = Boolean(keepApproval && existingRep);
+  const finalStatus = preserveStamps ? existingRep.status : status;
+
+  const report = {
+    docId,
+    orgName,
+    reportMonth,
+    reportDate: `${document.getElementById('f_reportDate').value || todayIso()} ${nowTimeHm()}`,
+    worshipTime: document.getElementById('f_worshipTime').value.trim(),
+    worshipPlace: document.getElementById('f_worshipPlace').value.trim(),
+    leader: document.getElementById('f_leader').value.trim(),
+    hymn: document.getElementById('f_hymn').value.trim(),
+    prayer: document.getElementById('f_prayer').value.trim(),
+    preacher: document.getElementById('f_preacher').value.trim(),
+    scripture: document.getElementById('f_scripture').value.trim(),
+    attendees: attendeesText,
+    attendeeCount,
+    discussions: document.getElementById('f_discussions').value.trim(),
+    carryOver: calc.carry,
+    totalIncome: calc.inc,
+    totalExpense: calc.exp,
+    balance: calc.bal,
+    status: finalStatus,
+    author: preserveStamps ? (existingRep.author || '') : (state.user ? state.user.name : (orgInfo.secretary || '총무')),
+    authorDate: preserveStamps ? (existingRep.authorDate || '') : todayIso().replace(/-/g, '.'),
+    presidentName: preserveStamps ? (existingRep.presidentName || '') : '',
+    presidentDate: preserveStamps ? (existingRep.presidentDate || '') : '',
+    generalPresidentName: preserveStamps ? (existingRep.generalPresidentName || '') : '',
+    generalPresidentDate: preserveStamps ? (existingRep.generalPresidentDate || '') : '',
+    pastorName: preserveStamps ? (existingRep.pastorName || '') : '',
+    pastorDate: preserveStamps ? (existingRep.pastorDate || '') : '',
+    rejectReason: preserveStamps ? (existingRep.rejectReason || '') : '',
+    treasurer: document.getElementById('f_treasurer').value.trim() || orgInfo.treasurer || '',
+    ledger: calc.rows
+  };
+
+  try {
+    showToast('구글 시트에 저장 중...');
+    const res = await apiPost({ action: 'saveReport', auth: state.auth, report });
+    if (!res.ok) {
+      showToast(res.error || '저장에 실패했습니다.');
+      return;
+    }
+    await syncFromServer(false);
+    showToast(
+      preserveStamps
+        ? '수정 내용이 저장되었습니다. (기존 승인 유지)'
+        : (finalStatus === '작성중' ? '임시저장되었습니다.' : '결재 상신이 완료되었습니다.')
+    );
+    state.selectedDocId = docId;
+    renderPreview(docId);
+    switchTab('preview');
+  } catch (err) {
+    showToast('저장 오류: ' + err.message);
+  }
+}
+
+function editReport(docId) {
+  const rep = state.reports.find(r => r.docId === docId);
+  if (!rep) return;
+  document.getElementById('f_docId').value = rep.docId;
+  state.editingOriginalStatus = rep.status;
+  document.getElementById('f_orgName').value = rep.orgName;
+  document.getElementById('f_reportMonth').value = toInputMonth(rep.reportMonth);
+  document.getElementById('f_reportDate').value = toInputDate(rep.reportDate);
+  document.getElementById('f_worshipTime').value = rep.worshipTime || '';
+  document.getElementById('f_worshipPlace').value = rep.worshipPlace || '';
+  document.getElementById('f_leader').value = rep.leader || '';
+  document.getElementById('f_hymn').value = rep.hymn || '';
+  document.getElementById('f_preacher').value = rep.preacher || '';
+  document.getElementById('f_scripture').value = rep.scripture || '';
+  document.getElementById('f_attendees').value = rep.attendees || '';
+  document.getElementById('f_discussions').value = rep.discussions || '';
+  document.getElementById('f_carryOver').value = rep.carryOver || 0;
+  document.getElementById('f_treasurer').value = rep.treasurer || getOrgInfo(rep.orgName).treasurer || '';
+  populateMemberRoleInputs(rep.orgName, rep.prayer || '');
+
+  const banner = document.getElementById('editModeBanner');
+  const keepBtn = document.getElementById('btnSaveKeepApproval');
+  const submitBtn = document.getElementById('btnSubmitReport');
+  const isInProgress = ['회장결재대기', '총회장결재대기', '교역자결재대기'].includes(rep.status);
+
+  if (rep.status === '최종승인') {
+    banner.textContent = 'ℹ️ 최종승인된 보고서를 수정 중입니다. 단순 오타 수정은 [수정 저장 (승인 유지)], 재결재가 필요하면 [수정 후 재상신]을 누르세요.';
+    banner.style.display = 'block';
+    keepBtn.style.display = 'inline-flex';
+    submitBtn.textContent = '📤 수정 후 재상신';
+  } else if (isInProgress) {
+    banner.textContent = `ℹ️ 결재 진행 중(${rep.status})인 보고서를 수정 중입니다. 저장하면 기존 결재가 초기화되고 다시 진행됩니다.`;
+    banner.style.display = 'block';
+    keepBtn.style.display = 'none';
+    submitBtn.textContent = '📤 수정 후 재상신';
+  } else {
+    banner.style.display = 'none';
+    keepBtn.style.display = 'none';
+    submitBtn.textContent = '📤 결재 상신';
+  }
+
+  const box = document.getElementById('ledgerContainer');
+  box.innerHTML = '';
+  if (rep.ledger && rep.ledger.length) {
+    rep.ledger.forEach(item => addLedgerRow(item));
+  } else {
+    addLedgerRow();
+  }
+  syncAttendeeCountFromText();
+  renderMemberChips();
+  recalcLedger();
+  switchTab('write');
+}
+
+// ===== 결재 / 관리 권한 판정 =====
+function canManageReport(rep) {
+  if (!state.user || !rep) return false;
+  const roles = state.user.roles || [];
+  return (
+    state.user.orgName === '전체' ||
+    state.user.orgName === rep.orgName ||
+    rep.author === state.user.name ||
+    roles.includes('총회장')
+  );
+}
+
+function canUserApproveReport(rep) {
+  if (!state.user || !rep) return false;
+  const roles = state.user.roles || [];
+  const orgInfo = getOrgInfo(rep.orgName);
+  if (rep.status === '회장결재대기') {
+    return (roles.includes('회장') && (state.user.orgName === rep.orgName || state.user.orgName === '전체')) ||
+           (orgInfo.president && orgInfo.president === state.user.name);
+  }
+  if (rep.status === '총회장결재대기') {
+    return roles.includes('총회장') || (orgInfo.generalPresident && orgInfo.generalPresident === state.user.name);
+  }
+  if (rep.status === '교역자결재대기') {
+    return roles.includes('교역자') || roles.includes('담당교역자');
+  }
+  return false;
+}
+
+// ===== TAB 2: 결재함 =====
+function statusBadgeClass(st) {
+  if (st === '최종승인') return 'st-done';
+  if (st === '반려') return 'st-reject';
+  if (st === '작성중') return 'st-draft';
+  return 'st-wait';
+}
+
+function renderReportList() {
+  const fOrg = document.getElementById('filterOrg').value;
+  const fSt = document.getElementById('filterStatus').value;
+  const wrap = document.getElementById('reportListContainer');
+
+  let list = [...state.reports].sort((a, b) =>
+    String(b.reportMonth || '').localeCompare(String(a.reportMonth || '')) ||
+    String(b.docId || '').localeCompare(String(a.docId || ''))
+  );
+
+  if (fOrg !== 'ALL') list = list.filter(r => r.orgName === fOrg);
+  if (fSt === 'MY_TURN') list = list.filter(r => canUserApproveReport(r));
+  else if (fSt !== 'ALL') list = list.filter(r => r.status === fSt);
+
+  if (!list.length) {
+    wrap.innerHTML = '<p class="hint-text" style="text-align:center; padding:26px 0;">해당 조건의 보고서가 없습니다.</p>';
+    return;
+  }
+
+  wrap.innerHTML = list.map(r => {
+    const myTurn = canUserApproveReport(r);
+    return `
+      <div class="report-item ${myTurn ? 'my-turn' : ''}" onclick="openReportPreview('${escapeHtml(r.docId)}')">
+        <div class="report-top">
+          <div class="report-title">
+            ${escapeHtml(r.orgName)} · ${escapeHtml(fmtKoreanMonth(r.reportMonth))} 월례회 보고서
+            ${myTurn ? '<span class="turn-badge">내 결재 차례</span>' : ''}
+          </div>
+          <span class="status-pill ${statusBadgeClass(r.status)}">${escapeHtml(r.status)}</span>
+        </div>
+        <div class="report-meta">
+          <span>작성: ${escapeHtml(r.author || '-')} (${escapeHtml(fmtKoreanDateTime(r.reportDate))})</span>
+          <span>참석: ${r.attendeeCount || 0}명</span>
+          <span>잔액: ${fmtMoney(r.balance)}</span>
+        </div>
+        ${r.status === '반려' && r.rejectReason ? `<div style="margin-top:6px; font-size:0.82rem; color:#b91c1c; font-weight:600;">반려 사유: ${escapeHtml(r.rejectReason)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+function openReportPreview(docId) {
+  state.selectedDocId = docId;
+  state.pendingDeleteId = null;
+  renderPreview(docId);
+  switchTab('preview');
+}
+
+// ===== TAB 3: 결재 / 인쇄 =====
+function renderPreview(docId) {
+  const rep = state.reports.find(r => r.docId === docId);
+  const paper = document.getElementById('paperContainer');
+  const panel = document.getElementById('approvePanel');
+
+  if (!rep) {
+    panel.style.display = 'none';
+    paper.innerHTML = '<p class="hint-text" style="text-align:center; padding:30px 0;">결재함에서 보고서를 선택해 주세요.</p>';
+    return;
+  }
+
+  const canApprove = canUserApproveReport(rep);
+  const canManage = canManageReport(rep);
+  const isInProgress = ['회장결재대기', '총회장결재대기', '교역자결재대기'].includes(rep.status);
+  const isConfirmingDel = state.pendingDeleteId === rep.docId;
+
+  let panelHtml = '';
+  if (canApprove) {
+    panelHtml += `
+      <div style="font-weight:800; color:var(--primary); margin-bottom:8px;">
+        ✅ 현재 결재 단계: ${escapeHtml(rep.status)} (결재자: ${escapeHtml(state.user.name)})
+      </div>
+      <div class="field" style="margin-bottom:8px;">
+        <input type="text" id="rejectReasonInput" placeholder="반려 시에만 사유를 입력하세요">
+      </div>
+      <div class="btn-row" style="margin-top:0;">
+        <button class="btn btn-success btn-flex" onclick="handleApproveClick('${escapeHtml(rep.docId)}', 'approve')">승인 (결재)</button>
+        <button class="btn btn-danger btn-flex" onclick="handleApproveClick('${escapeHtml(rep.docId)}', 'reject')">반려</button>
+      </div>
+    `;
+  } else {
+    panelHtml += `<div style="font-size:0.88rem; color:#334155; font-weight:700;">현재 상태: <span class="status-pill ${statusBadgeClass(rep.status)}">${escapeHtml(rep.status)}</span></div>`;
+  }
+
+  if (canManage) {
+    const editLabel = rep.status === '최종승인'
+      ? '✏️ 수정 (승인유지/재상신)'
+      : (isInProgress ? '✏️ 회수 후 수정' : '✏️ 보고서 수정');
+
+    panelHtml += `
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-outline btn-sm" onclick="editReport('${escapeHtml(rep.docId)}')">${editLabel}</button>
+        ${isInProgress
+          ? `<button class="btn btn-outline btn-sm" style="color:#d97706;" onclick="recallReport('${escapeHtml(rep.docId)}')">↩️ 상신 취소</button>`
+          : ''
+        }
+        ${isConfirmingDel
+          ? `<button class="btn btn-danger btn-sm" onclick="confirmDeleteReport('${escapeHtml(rep.docId)}')">정말 삭제하시겠습니까? (클릭)</button>
+             <button class="btn btn-outline btn-sm" onclick="cancelDeleteReport()">취소</button>`
+          : `<button class="btn btn-outline btn-sm" style="color:#dc2626;" onclick="requestDeleteReport('${escapeHtml(rep.docId)}')">🗑️ 보고서 삭제</button>`
+        }
+      </div>
+    `;
+  }
+
+  panel.innerHTML = panelHtml;
+  panel.style.display = 'block';
+
+  const stampHtml = (name, date) => name
+    ? `<span class="stamp">${escapeHtml(name.split(' ')[0])}<br>${escapeHtml(fmtStampDate(date))}</span>`
+    : '<span style="color:#94a3b8;">-</span>';
+
+  const ledgerRows = (rep.ledger || []).map(l => `
+    <tr>
+      <td style="text-align:center;">${escapeHtml(l.date)}</td>
+      <td>${escapeHtml(l.desc)}</td>
+      <td class="num">${l.income ? fmtMoney(l.income) : ''}</td>
+      <td class="num">${l.expense ? fmtMoney(l.expense) : ''}</td>
+      <td>${escapeHtml(l.note)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" style="text-align:center; color:#64748b;">회계 내역 없음</td></tr>';
+
+  // 보고 연월에서 월(숫자)만 추출하여 제목에 반영 (예: 제1남전도회 12월 월례회 보고서)
+  const reportMonthParts = parseDateParts(rep.reportMonth);
+  const reportMonthLabel = reportMonthParts ? `${reportMonthParts.mo}월 ` : '';
+
+  paper.innerHTML = `
+    <div class="paper-head">
+      <div>
+        <h2 class="paper-title">${escapeHtml(rep.orgName)} ${escapeHtml(reportMonthLabel)}월례회 보고서</h2>
+        <div class="paper-sub">작성일시: ${escapeHtml(fmtKoreanDateTime(rep.reportDate))}</div>
+      </div>
+      <table class="sign-table">
+        <tr><th>작성</th><th>회장</th><th>총회장</th><th>담당교역자</th></tr>
+        <tr>
+          <td class="sign-box">${stampHtml(rep.author, rep.authorDate)}</td>
+          <td class="sign-box">${stampHtml(rep.presidentName, rep.presidentDate)}</td>
+          <td class="sign-box">${stampHtml(rep.generalPresidentName, rep.generalPresidentDate)}</td>
+          <td class="sign-box">${stampHtml(rep.pastorName, rep.pastorDate)}</td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="doc-section-title">1. 예배 및 참석 현황</div>
+    <table class="doc-table">
+      <tr><th>예배 시간</th><td>${escapeHtml(rep.worshipTime || '-')}</td><th>예배 장소</th><td>${escapeHtml(rep.worshipPlace || '-')}</td></tr>
+      <tr><th>인도자</th><td>${escapeHtml(rep.leader || '-')}</td><th>찬송</th><td>${escapeHtml(rep.hymn || '-')}</td></tr>
+      <tr><th>설교자</th><td>${escapeHtml(rep.preacher || '-')}</td><th>말씀</th><td>${escapeHtml(rep.scripture || '-')}</td></tr>
+      <tr><th>기도</th><td colspan="3">${escapeHtml(rep.prayer || '-')}</td></tr>
+      <tr><th>참석자 (${rep.attendeeCount || 0}명)</th><td colspan="3">${escapeHtml(rep.attendees || '-')}</td></tr>
+    </table>
+
+    <div class="doc-section-title">2. 토의 및 광고사항</div>
+    <table class="doc-table">
+      <tr><td style="white-space:pre-wrap; min-height:70px;">${escapeHtml(rep.discussions || '특이사항 없음')}</td></tr>
+    </table>
+
+    <div class="doc-section-title">3. 회계 보고 (회계: ${escapeHtml(rep.treasurer || '-')})</div>
+    <table class="doc-table">
+      <thead>
+        <tr>
+          <th style="width:14%;">날짜</th>
+          <th>적요 (내역)</th>
+          <th style="width:18%;">수입</th>
+          <th style="width:18%;">지출</th>
+          <th style="width:16%;">비고</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="text-align:center;">이월</td>
+          <td>전월 이월금</td>
+          <td class="num">${fmtMoney(rep.carryOver)}</td>
+          <td class="num"></td>
+          <td></td>
+        </tr>
+        ${ledgerRows}
+        <tr style="background:#f8fafc; font-weight:800;">
+          <td colspan="2" style="text-align:center;">합 계</td>
+          <td class="num">${fmtMoney(rep.totalIncome)}</td>
+          <td class="num">${fmtMoney(rep.totalExpense)}</td>
+          <td class="num">잔액 ${fmtMoney(rep.balance)}</td>
+        </tr>
+      </tbody>
+    </table>
+  `;
+}
+
+async function handleApproveClick(docId, decision) {
+  const reasonEl = document.getElementById('rejectReasonInput');
+  const rejectReason = reasonEl ? reasonEl.value.trim() : '';
+  if (decision === 'reject' && !rejectReason) {
+    showToast('반려 사유를 입력해 주세요.');
+    return;
+  }
+  try {
+    showToast(decision === 'approve' ? '결재 승인 처리 중...' : '반려 처리 중...');
+    const res = await apiPost({
+      action: 'approveReport',
+      auth: state.auth,
+      docId,
+      decision,
+      rejectReason,
+      approverName: state.user ? state.user.name : ''
+    });
+    if (!res.ok) {
+      showToast(res.error || '처리에 실패했습니다.');
+      return;
+    }
+    await syncFromServer(false);
+    renderPreview(docId);
+    showToast(
+      decision === 'reject'
+        ? '보고서가 반려되었습니다.'
+        : (res.dualApproved ? '회장·총회장 겸직으로 동시 승인되었습니다.' : '결재 승인이 완료되었습니다.')
+    );
+  } catch (err) {
+    showToast('결재 처리 오류: ' + err.message);
+  }
+}
+
+function requestDeleteReport(docId) {
+  state.pendingDeleteId = docId;
+  renderPreview(docId);
+}
+function cancelDeleteReport() {
+  state.pendingDeleteId = null;
+  renderPreview(state.selectedDocId);
+}
+async function confirmDeleteReport(docId) {
+  try {
+    const res = await apiPost({ action: 'deleteReport', auth: state.auth, docId });
+    if (!res.ok) {
+      showToast(res.error || '삭제에 실패했습니다.');
+      return;
+    }
+    state.pendingDeleteId = null;
+    state.selectedDocId = null;
+    await syncFromServer(false);
+    showToast('보고서가 삭제되었습니다.');
+    switchTab('list');
+  } catch (err) {
+    showToast('삭제 오류: ' + err.message);
+  }
+}
+
+async function recallReport(docId) {
+  const rep = state.reports.find(r => r.docId === docId);
+  if (!rep) return;
+  const recalled = {
+    ...rep,
+    status: '작성중',
+    presidentName: '',
+    presidentDate: '',
+    generalPresidentName: '',
+    generalPresidentDate: '',
+    pastorName: '',
+    pastorDate: '',
+    rejectReason: ''
+  };
+  try {
+    showToast('결재 상신을 취소하는 중...');
+    const res = await apiPost({ action: 'saveReport', auth: state.auth, report: recalled });
+    if (!res.ok) {
+      showToast(res.error || '상신 취소에 실패했습니다.');
+      return;
+    }
+    await syncFromServer(false);
+    renderPreview(docId);
+    showToast('결재 상신이 취소되어 [작성중] 상태로 변경되었습니다.');
+  } catch (err) {
+    showToast('상신 취소 오류: ' + err.message);
+  }
+}
+
+// ===== TAB 4: 회비 납부 =====
+function initDuesYears() {
+  const sel = document.getElementById('duesYear');
+  const curYear = Math.max(2026, new Date().getFullYear());
+  const maxYear = curYear + 1;
+  const prevVal = sel.value;
+  const years = [];
+  for (let y = 2026; y <= maxYear; y++) years.push(String(y));
+
+  sel.innerHTML = years.map(y => `<option value="${y}">${y}년</option>`).join('');
+  sel.value = years.includes(prevVal) ? prevVal : String(curYear);
+}
+
+/**
+ * 해당 기관 회계로 로그인했을 때만 회비 납부 수정 허용
+ */
+function canEditDues(orgName) {
+  if (!state.user) return false;
+  const roles = state.user.roles || [];
+  if (roles.includes('회계') && (state.user.orgName === orgName || state.user.orgName === '전체')) {
+    return true;
+  }
+  const orgInfo = getOrgInfo(orgName);
+  return Boolean(orgInfo.treasurer && orgInfo.treasurer === state.user.name);
+}
+
+function renderDuesTable() {
+  const year = document.getElementById('duesYear').value || String(Math.max(2026, new Date().getFullYear()));
+  const orgName = document.getElementById('duesOrg').value || getOrgNames()[0];
+  const hideAssociates = document.getElementById('hideAssociates').checked;
+  const editable = canEditDues(orgName);
+
+  const badge = document.getElementById('duesModeBadge');
+  if (editable) {
+    badge.className = 'mode-badge edit';
+    badge.textContent = '✏️ 회계 수정 모드';
+  } else {
+    badge.className = 'mode-badge readonly';
+    badge.textContent = '🔒 열람 전용';
+  }
+
+  const allMembers = getSortedOrgMembers(orgName);
+  let regularCount = 0;
+  let associateCount = 0;
+  let totalPaidMonths = 0;
+
+  const visibleMembers = [];
+  allMembers.forEach(m => {
+    const regular = isRegularMember(orgName, m.fullName, year);
+    if (regular) regularCount++;
+    else associateCount++;
+    if (!hideAssociates || regular) {
+      visibleMembers.push({ ...m, regular });
+    }
+  });
+
+  const tbody = document.getElementById('duesTbody');
+  if (!visibleMembers.length) {
+    tbody.innerHTML = '<tr><td colspan="15" style="padding:24px; color:#64748b;">표시할 회원이 없습니다.</td></tr>';
+  } else {
+    tbody.innerHTML = visibleMembers.map(m => {
+      const paidList = getDuesPaidMonths(year, orgName, m.fullName);
+      totalPaidMonths += paidList.length;
+      const cells = [];
+      for (let month = 1; month <= 12; month++) {
+        const isPaid = paidList.includes(month);
+        const cls = `dues-cell ${isPaid ? 'paid' : 'unpaid'} ${editable ? 'editable' : 'locked'}`;
+        const handler = editable
+          ? `onclick="toggleDuesCell('${escapeHtml(orgName)}','${escapeHtml(m.fullName)}',${month})"`
+          : `onclick="showToast('회비 납부 내역은 해당 기관 회계만 수정할 수 있습니다.')"`;
+        cells.push(`<td class="${cls}" ${handler}>${isPaid ? '●' : '·'}</td>`);
+      }
+      return `
+        <tr class="${m.regular ? '' : 'is-associate'}">
+          <td class="name-col">${escapeHtml(m.fullName)}</td>
+          ${cells.join('')}
+          <td style="font-weight:700;">${paidList.length}</td>
+          <td style="font-weight:700; white-space:nowrap;">${fmtMoney(paidList.length * MONTHLY_DUES_AMOUNT)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('duesSummary').innerHTML = `
+    <span><strong>${escapeHtml(year)}년 ${escapeHtml(orgName)}</strong></span>
+    <span>정회원: <strong>${regularCount}명</strong></span>
+    <span>준회원: <strong>${associateCount}명</strong>${hideAssociates ? ' (숨김)' : ''}</span>
+    <span>표시 합계: <strong>${totalPaidMonths}개월 (${fmtMoney(totalPaidMonths * MONTHLY_DUES_AMOUNT)})</strong></span>
+  `;
+}
+
+async function toggleDuesCell(orgName, fullName, month) {
+  if (!canEditDues(orgName)) {
+    showToast('회비 납부 내역은 해당 기관 회계만 수정할 수 있습니다.');
+    return;
+  }
+  const year = document.getElementById('duesYear').value;
+  const key = `${year}|${orgName}|${fullName}`;
+  const orig = Array.isArray(state.dues[key]) ? [...state.dues[key]] : [];
+  const next = [...orig];
+  const exists = next.includes(month);
+  const nextPaid = !exists;
+
+  // 낙관적 업데이트
+  if (nextPaid) next.push(month);
+  else next.splice(next.indexOf(month), 1);
+  next.sort((a, b) => a - b);
+  state.dues[key] = next;
+  renderDuesTable();
+  renderMemberChips();
+
+  try {
+    const res = await apiPost({
+      action: 'toggleDues',
+      auth: state.auth,
+      year,
+      orgName,
+      fullName,
+      month,
+      paid: nextPaid
+    });
+    if (!res.ok) {
+      // 실패 시 원복
+      state.dues[key] = orig;
+      renderDuesTable();
+      renderMemberChips();
+      showToast(res.error || '회비 반영에 실패했습니다.');
+      return;
+    }
+    if (typeof res.isRegular === 'boolean') {
+      const targetMem = state.members.find(m =>
+        m.orgName === orgName && `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim() === fullName
+      );
+      if (targetMem) targetMem.active = res.isRegular;
+      renderDuesTable();
+      renderMemberChips();
+    }
+    showToast(`${fullName} ${year}년 ${month}월 ${nextPaid ? '납부 체크' : '체크 해제'} 완료`);
+  } catch (err) {
+    state.dues[key] = orig;
+    renderDuesTable();
+    renderMemberChips();
+    showToast('서버 저장 오류: ' + err.message);
+  }
+}
+
+// ===== 초기화 =====
+window.onload = function() {
+  const savedFont = Number(localStorage.getItem(LS_FONT_KEY));
+  if (savedFont) document.documentElement.style.setProperty('--base-font', savedFont + 'px');
+
+  renderLoginUsers();
+  fetchLoginUsersFromServer();
+
+  document.getElementById('loginPassword').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') handleLogin();
+  });
+
+  window.addEventListener('popstate', handlePopState);
+
+  const savedAuthRaw = localStorage.getItem(LS_AUTH_KEY);
+  if (savedAuthRaw) {
+    try {
+      const savedAuth = JSON.parse(savedAuthRaw);
+      if (savedAuth && savedAuth.name && savedAuth.password) {
+        handleLogin(savedAuth);
+      }
+    } catch (e) {
+      localStorage.removeItem(LS_AUTH_KEY);
+    }
+  }
+};
+</script>
+</body>
+</html>
