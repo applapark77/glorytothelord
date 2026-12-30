@@ -463,6 +463,17 @@
     border-radius: 8px; padding: 6px 10px; font-size: 0.82rem;
     font-weight: 700; cursor: pointer;
   }
+  .msg-sent-banner {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap;
+    background: #fefce8; border: 1.5px solid #facc15; color: #713f12;
+    border-radius: 11px; padding: 11px 13px; margin-bottom: 12px;
+    font-size: 0.86rem; font-weight: 700;
+  }
+  .msg-sent-banner-actions {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .msg-status-tag.sent { background: #dbeafe; color: #1e40af; }
 
   /* Master Directory Sync Banner */
   .dir-sync-banner {
@@ -929,10 +940,12 @@
         <div class="card-title">
           <span>💬 메시지 남기기</span>
           <div style="display:flex; gap:6px; align-items:center;">
-            <button class="btn btn-outline btn-sm" onclick="loadMessages()">새로고침</button>
-            <button class="btn btn-primary btn-sm" onclick="openMessageModal()">+ 메시지 작성</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false)">새로고침</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openMessageModal()">+ 메시지 작성</button>
           </div>
         </div>
+        <div id="msgSentBanner" class="msg-sent-banner" style="display:none;"></div>
+        <div id="msgErrorBanner" class="login-err" style="text-align:left; margin-bottom:10px;"></div>
         <div id="messagesList">
           <p class="hint-text" style="text-align:center; padding:24px 0;">메시지를 불러오는 중...</p>
         </div>
@@ -1051,6 +1064,7 @@
 <div id="msgModal" class="modal-backdrop">
   <div class="modal-box" style="max-width:460px; max-height:90vh; overflow-y:auto;">
     <h3 id="msgModalTitle">💬 메시지 남기기</h3>
+    <div id="msgModalError" class="login-err" style="text-align:left; margin-bottom:10px;"></div>
     <div class="field">
       <label for="editMsgTargetSelect">받는 임원 *</label>
       <select id="editMsgTargetSelect">
@@ -1133,6 +1147,8 @@ const state = {
   executives: [],
   executiveCandidates: [],
   messages: [],
+  messagesError: '',
+  lastSentMessage: null,
   execSubTab: 'info',
   executivesLoaded: false,
   messagesLoaded: false,
@@ -1399,6 +1415,8 @@ function enterApp(user, auth, data) {
   state.executives = [];
   state.executiveCandidates = [];
   state.messages = [];
+  state.messagesError = '';
+  state.lastSentMessage = null;
   state.execSubTab = 'info';
   state.executivesLoaded = false;
   state.messagesLoaded = false;
@@ -1472,6 +1490,8 @@ function handleLogout() {
   state.executives = [];
   state.executiveCandidates = [];
   state.messages = [];
+  state.messagesError = '';
+  state.lastSentMessage = null;
   state.execSubTab = 'info';
   state.executivesLoaded = false;
   state.messagesLoaded = false;
@@ -2032,8 +2052,7 @@ function switchTab(tabName, options = {}) {
   }
   if (tabName === 'executives') {
     if (state.execSubTab === 'messages') {
-      if (!state.messagesLoaded) loadMessages();
-      else renderMessages();
+      loadMessages(false);
     } else if (!state.executivesLoaded) {
       loadExecutives();
     }
@@ -3193,6 +3212,88 @@ async function deleteExecutiveByIndex(idx) {
 }
 
 // ===== TAB 6-B: 메시지 남기기 (임원진 탭 내부 서브탭) =====
+function normalizePureName(val) {
+  let s = String(val || '').trim();
+  if (!s) return '';
+  if (s.includes('·')) {
+    const parts = s.split('·').map(p => p.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      const firstIsMeta = /^(?:제?\s*\d+\s*남전도회|총남전도회|총회장|회장|총무|회계|임원|담당교역자)/.test(parts[0]);
+      s = firstIsMeta ? parts[parts.length - 1] : parts[0];
+    } else if (parts.length === 1) {
+      s = parts[0];
+    }
+  }
+  s = s.replace(/\([^)]*\)/g, ' ').trim();
+  s = s.replace(/제?\s*\d+\s*남전도회/g, ' ').replace(/총남전도회/g, ' ').trim();
+  const titleTokRe = /^(?:담임목사|부목사|협동목사|원로목사|목사|안수집사|서리집사|명예집사|집사|명예권사|권사|원로장로|시무장로|협동장로|장로|전도사|강도사|선교사|부구역장|구역장|권찰|성도|청년|총회장|회장|총무|회계|임원|담당교역자|교역자)님?$/;
+  const tokens = s.split(/\s+/).filter(Boolean).filter(tok => !titleTokRe.test(tok));
+  let joined = tokens.join('').replace(/님$/, '');
+  const suffixRe = /(?:담임목사|부목사|협동목사|원로목사|목사|안수집사|서리집사|명예집사|집사|명예권사|권사|원로장로|시무장로|협동장로|장로|전도사|강도사|선교사|부구역장|구역장|권찰|성도|청년|총회장|회장|총무|회계)$/;
+  const stripped = joined.replace(suffixRe, '');
+  if (stripped.length >= 2) joined = stripped;
+  joined = joined.replace(/\s+/g, '').trim();
+  return joined || s.replace(/\s+/g, '').trim();
+}
+
+function isSamePureName(a, b) {
+  const sa = String(a || '').trim();
+  const sb = String(b || '').trim();
+  if (!sa || !sb) return false;
+  if (sa.replace(/\s+/g, '') === sb.replace(/\s+/g, '')) return true;
+  const pa = normalizePureName(sa);
+  const pb = normalizePureName(sb);
+  return Boolean(pa && pb && pa === pb);
+}
+
+function showMessageError(msg) {
+  const el = document.getElementById('msgErrorBanner');
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+  } else {
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+}
+
+function showMessageModalError(msg) {
+  const el = document.getElementById('msgModalError');
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+  } else {
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+}
+
+function renderLastSentBanner() {
+  const banner = document.getElementById('msgSentBanner');
+  if (!banner) return;
+  const sent = state.lastSentMessage;
+  if (!sent) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+    return;
+  }
+  banner.innerHTML = `
+    <span>✅ 보내기 완료 (${escapeHtml(sent.target || '임원진')}님께) · 카카오톡으로 바로 전달하시겠어요?</span>
+    <div class="msg-sent-banner-actions">
+      <button type="button" class="btn-kakao" onclick="shareLastSentMessageToKakao()">💬 카카오톡으로 전달</button>
+      <button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px;" onclick="dismissLastSentBanner()">닫기</button>
+    </div>
+  `;
+  banner.style.display = 'flex';
+}
+
+function dismissLastSentBanner() {
+  state.lastSentMessage = null;
+  renderLastSentBanner();
+}
+
 function switchExecSubTab(subTab, skipLoad = false) {
   const next = subTab === 'messages' ? 'messages' : 'info';
   state.execSubTab = next;
@@ -3207,8 +3308,8 @@ function switchExecSubTab(subTab, skipLoad = false) {
   if (skipLoad) return;
   if (next === 'info' && !state.executivesLoaded) loadExecutives();
   if (next === 'messages') {
-    if (!state.messagesLoaded) loadMessages();
-    else renderMessages();
+    renderLastSentBanner();
+    loadMessages(false);
   }
 }
 
@@ -3235,55 +3336,93 @@ function updateUnreadBadge(count) {
 function openMessagesTab() {
   switchTab('executives');
   switchExecSubTab('messages');
-  loadMessages();
 }
 
 function computeLocalUnreadCount() {
   const myName = state.user ? state.user.name : '';
-  return state.messages.filter(m => !m.isRead && m.author !== myName).length;
+  return state.messages.filter(m => {
+    const isMine = typeof m.isMine === 'boolean' ? m.isMine : isSamePureName(m.author, myName);
+    return !m.isRead && !isMine;
+  }).length;
 }
 
 async function loadMessages(silent = false) {
   if (!state.auth) return;
   const wrap = document.getElementById('messagesList');
-  if (!silent && wrap) {
-    wrap.innerHTML = '<p class="hint-text" style="text-align:center; padding:24px 0;">메시지를 불러오는 중...</p>';
+  if (!silent) {
+    showMessageError('');
+    if (wrap) {
+      wrap.innerHTML = '<p class="hint-text" style="text-align:center; padding:24px 0;">메시지를 불러오는 중...</p>';
+    }
   }
   try {
     const res = await apiPost({ action: 'getMessages', auth: state.auth });
     if (!res.ok) {
-      if (!silent && wrap) {
-        wrap.innerHTML = `<p class="hint-text" style="text-align:center; padding:24px 0;">${escapeHtml(res.error || '메시지를 불러오지 못했습니다.')}</p>`;
+      const errMsg = res.error || '메시지를 불러오지 못했습니다.';
+      state.messagesError = errMsg;
+      if (!silent) {
+        showMessageError('메시지 조회 오류: ' + errMsg);
+        if (wrap) {
+          wrap.innerHTML = `
+            <div style="text-align:center; padding:24px 0;">
+              <p class="hint-text" style="color:#dc2626; margin-bottom:10px;">${escapeHtml(errMsg)}</p>
+              <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false)">다시 시도</button>
+            </div>
+          `;
+        }
+        showToast('메시지 조회 실패: ' + errMsg, 4000);
       }
       return;
     }
+    state.messagesError = '';
+    showMessageError('');
     state.messages = Array.isArray(res.messages) ? res.messages : [];
     state.messagesLoaded = true;
     const count = typeof res.unreadCount === 'number' ? res.unreadCount : computeLocalUnreadCount();
     updateUnreadBadge(count);
-    if (!silent || (state.currentTab === 'executives' && state.execSubTab === 'messages')) {
-      renderMessages();
-    }
+    renderMessages();
   } catch (err) {
-    if (!silent && wrap) {
-      wrap.innerHTML = `<p class="hint-text" style="text-align:center; padding:24px 0;">불러오기 오류: ${escapeHtml(err.message)}</p>`;
+    const errMsg = '메시지 불러오기 오류: ' + err.message;
+    state.messagesError = errMsg;
+    if (!silent) {
+      showMessageError(errMsg);
+      if (wrap) {
+        wrap.innerHTML = `
+          <div style="text-align:center; padding:24px 0;">
+            <p class="hint-text" style="color:#dc2626; margin-bottom:10px;">${escapeHtml(errMsg)}</p>
+            <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false)">다시 시도</button>
+          </div>
+        `;
+      }
+      showToast(errMsg, 4000);
     }
   }
 }
 
 function renderMessages() {
+  renderLastSentBanner();
   const wrap = document.getElementById('messagesList');
   if (!wrap) return;
   if (!state.messages.length) {
-    wrap.innerHTML = '<p class="hint-text" style="text-align:center; padding:24px 0;">등록된 메시지가 없습니다. 첫 메시지를 남겨보세요.</p>';
+    if (state.messagesError) {
+      wrap.innerHTML = `
+        <div style="text-align:center; padding:24px 0;">
+          <p class="hint-text" style="color:#dc2626; margin-bottom:10px;">${escapeHtml(state.messagesError)}</p>
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false)">다시 시도</button>
+        </div>
+      `;
+    } else {
+      wrap.innerHTML = '<p class="hint-text" style="text-align:center; padding:24px 0;">등록된 메시지가 없습니다. 첫 메시지를 남겨보세요.</p>';
+    }
     return;
   }
 
   const myName = state.user ? state.user.name : '';
   wrap.innerHTML = state.messages.map((m, idx) => {
-    const isNewForMe = !m.isRead && m.author !== myName;
-    const statusLabel = m.isRead ? '읽음' : (isNewForMe ? '새 메시지' : '미읽음');
-    const statusClass = m.isRead ? 'read' : 'new';
+    const isMine = typeof m.isMine === 'boolean' ? m.isMine : isSamePureName(m.author, myName);
+    const isNewForMe = !m.isRead && !isMine;
+    const statusLabel = m.isRead ? '읽음' : (isMine ? '보낸 메시지' : '새 메시지');
+    const statusClass = m.isRead ? 'read' : (isMine ? 'sent' : 'new');
     const hasTitle = Boolean(String(m.title || '').trim());
     const headingText = hasTitle ? m.title : `${m.target || '임원진'}님께 보낸 메시지`;
     return `
@@ -3297,7 +3436,7 @@ function renderMessages() {
         </div>
         <div class="msg-body">${escapeHtml(m.content)}</div>
         <div class="msg-actions">
-          ${!m.isRead ? `<button type="button" class="btn-read-check" onclick="markMessageAsRead('${escapeHtml(m.id)}')">✓ 읽음 확인</button>` : ''}
+          ${(!m.isRead && !isMine) ? `<button type="button" class="btn-read-check" onclick="markMessageAsRead('${escapeHtml(m.id)}')">✓ 읽음 확인</button>` : ''}
           <button type="button" class="btn-kakao" onclick="shareMessageToKakao(${idx})">💬 카카오톡으로 전달</button>
         </div>
       </div>
@@ -3366,6 +3505,7 @@ function openMessageModalForExecutive(idx) {
 }
 
 async function openMessageModal(targetExec = null) {
+  showMessageModalError('');
   if (!targetExec && !state.executivesLoaded && (!state.executives || state.executives.length === 0)) {
     await loadExecutives();
   }
@@ -3387,6 +3527,7 @@ async function openMessageModal(targetExec = null) {
 }
 
 function closeMessageModal(fromHistory = false) {
+  showMessageModalError('');
   document.getElementById('msgModal').classList.remove('open');
   state.activeModal = null;
   const curState = safeGetHistoryState();
@@ -3400,12 +3541,17 @@ async function submitMessage() {
   const target = sel ? sel.value.trim() : '';
   const content = document.getElementById('editMsgContent').value.trim();
 
+  showMessageModalError('');
   if (!target) {
-    showToast('받는 임원을 선택해 주세요.');
+    const msg = '받는 임원을 선택해 주세요.';
+    showMessageModalError(msg);
+    showToast(msg, 3200);
     return;
   }
   if (!content) {
-    showToast('메시지 내용을 입력해 주세요.');
+    const msg = '메시지 내용을 입력해 주세요.';
+    showMessageModalError(msg);
+    showToast(msg, 3200);
     return;
   }
 
@@ -3421,14 +3567,33 @@ async function submitMessage() {
       content
     });
     if (!res.ok) {
-      showToast(res.error || '메시지 등록에 실패했습니다.');
+      const errMsg = res.error || '메시지 등록에 실패했습니다.';
+      showMessageModalError(errMsg);
+      showToast(errMsg, 4200);
       return;
     }
+    state.lastSentMessage = res.message || {
+      id: '',
+      author: state.user ? state.user.name : '',
+      target,
+      title: '',
+      content,
+      createdAt: todayIso(),
+      isRead: false,
+      isMine: true
+    };
     closeMessageModal();
+    if (state.currentTab !== 'executives') {
+      switchTab('executives');
+    }
+    switchExecSubTab('messages', true);
+    renderLastSentBanner();
     showToast(`${target}님께 메시지를 남겼습니다.`);
-    await loadMessages(state.execSubTab !== 'messages');
+    await loadMessages(false);
   } catch (err) {
-    showToast('메시지 등록 오류: ' + err.message);
+    const errMsg = '메시지 등록 오류: ' + err.message;
+    showMessageModalError(errMsg);
+    showToast(errMsg, 4200);
   } finally {
     btn.disabled = false;
     btn.textContent = '보내기';
@@ -3476,12 +3641,19 @@ async function copyTextToClipboard(text) {
   }
 }
 
-async function shareMessageToKakao(idx) {
-  const m = state.messages[idx];
+function shareLastSentMessageToKakao() {
+  if (!state.lastSentMessage) return;
+  return shareMessageToKakao(state.lastSentMessage);
+}
+
+async function shareMessageToKakao(idxOrMsg) {
+  const m = (typeof idxOrMsg === 'object' && idxOrMsg !== null)
+    ? idxOrMsg
+    : state.messages[idxOrMsg];
   if (!m) return;
   const appUrl = window.location.origin + window.location.pathname;
   const rawContent = String(m.content || '').trim();
-  const summary = rawContent.length > 120 ? rawContent.slice(0, 120) + '...' : rawContent;
+  const summary = rawContent.length > 160 ? rawContent.slice(0, 160) + '...' : rawContent;
   const cleanTitle = String(m.title || '').trim();
   const shareText =
     `[주영광교회 남전도회 전자결재 메시지]\n` +
@@ -3506,7 +3678,7 @@ async function shareMessageToKakao(idx) {
 
   const copied = await copyTextToClipboard(shareText);
   if (copied) {
-    showToast('메시지 요약과 주소를 복사했습니다. 카카오톡에 붙여넣어 전달해 주세요.', 3800);
+    showToast('복사되었습니다. 카카오톡에 붙여넣어 전달해 주세요.', 3800);
   } else {
     prompt('아래 내용을 복사해 카카오톡에 붙여넣어 주세요.', shareText);
   }
