@@ -472,6 +472,86 @@
     background: #f8fafc; color: #64748b;
   }
 
+  /* Subtab Bar (임원진/메시지 & 수입지출현황) */
+  .subtab-bar {
+    display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
+    background: #f1f5f9; padding: 5px; border-radius: 11px; border: 1px solid #e2e8f0;
+  }
+  .subtab-btn {
+    flex: 1; min-width: 82px; border: none; background: transparent;
+    color: #475569; font-size: 0.85rem; font-weight: 700; padding: 8px 10px;
+    border-radius: 8px; cursor: pointer; display: inline-flex;
+    align-items: center; justify-content: center; gap: 5px; white-space: nowrap;
+    transition: all 0.14s ease;
+  }
+  .subtab-btn.active {
+    background: var(--primary); color: #fff; box-shadow: 0 2px 5px rgba(30,58,95,0.22);
+  }
+  .subtab-badge {
+    display: inline-block; min-width: 18px; padding: 1px 6px; border-radius: 999px;
+    background: var(--danger); color: #fff; font-size: 0.7rem; font-weight: 800; line-height: 1.3;
+  }
+  .subtab-badge.hidden { display: none; }
+
+  /* Income & Expense Ledger Tab */
+  .ledger-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; margin-bottom: 12px;
+  }
+  .ledger-toolbar .subtab-bar { margin-bottom: 0; flex: 1; min-width: 220px; }
+  .ledger-toolbar select { width: auto; min-width: 98px; padding: 8px 10px; font-size: 0.88rem; font-weight: 700; }
+  .ledger-summary-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px;
+  }
+  @media (max-width: 600px) {
+    .ledger-summary-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  .ledger-stat-card {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+    padding: 10px 11px; text-align: right;
+  }
+  .ledger-stat-card span {
+    display: block; font-size: 0.75rem; color: var(--muted); font-weight: 700;
+    margin-bottom: 3px; text-align: left;
+  }
+  .ledger-stat-card strong {
+    font-size: 0.96rem; font-weight: 800; color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .ledger-stat-card.income strong { color: #1d4ed8; }
+  .ledger-stat-card.expense strong { color: #dc2626; }
+  .ledger-stat-card.balance {
+    background: #eff6ff; border-color: #93c5fd;
+  }
+  .ledger-stat-card.balance strong { color: var(--primary); font-size: 1.02rem; }
+
+  .ledger-scroll {
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    border: 1px solid #cbd5e1; border-radius: 10px; background: #fff;
+  }
+  .ledger-table {
+    width: 100%; border-collapse: collapse; font-size: 0.83rem; min-width: 580px;
+  }
+  .ledger-table th, .ledger-table td {
+    border-bottom: 1px solid #e2e8f0; padding: 8px 7px; vertical-align: middle;
+  }
+  .ledger-table th {
+    background: #1e3a5f; color: #fff; font-weight: 700; text-align: center;
+    white-space: nowrap; position: sticky; top: 0;
+  }
+  .ledger-table td.col-date { text-align: center; white-space: nowrap; color: #475569; font-variant-numeric: tabular-nums; }
+  .ledger-table td.col-desc { font-weight: 600; color: var(--text); min-width: 150px; }
+  .ledger-table td.col-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .ledger-table td.col-inc { color: #1d4ed8; }
+  .ledger-table td.col-exp { color: #dc2626; }
+  .ledger-table td.col-bal { color: var(--primary); background: #f8fafc; }
+  .ledger-table td.col-note { color: var(--muted); font-size: 0.78rem; min-width: 80px; }
+  .ledger-table td.col-act { text-align: center; white-space: nowrap; }
+  .ledger-table tr.is-carry td { background: #fffbeb; }
+  .ledger-empty {
+    text-align: center; padding: 34px 16px; color: var(--muted); font-size: 0.9rem;
+  }
+
   /* Modal */
   .modal-backdrop {
     position: fixed; inset: 0; z-index: 950;
@@ -735,40 +815,109 @@
     </div>
   </section>
 
-  <!-- TAB 5: 임원진 소개 -->
-  <section id="tab-executives" class="tab-view">
+  <!-- TAB 5: 수입지출현황 -->
+  <section id="tab-ledger" class="tab-view">
     <div class="card">
       <div class="card-title">
-        <span>👥 임원진 소개</span>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button class="btn btn-outline btn-sm" onclick="loadExecutives()">새로고침</button>
-          <button class="btn btn-primary btn-sm" id="btnNewExecutive" style="display:none;" onclick="openExecutiveModal()">+ 임원 추가</button>
+        <span>📊 수입지출현황</span>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span id="ledgerModeBadge" class="mode-badge readonly">🔒 열람 전용</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadIncomeExpense(true)">새로고침</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnNewLedgerItem" style="display:none;" onclick="openLedgerModal()">+ 내역 추가</button>
         </div>
       </div>
-      <div id="executivesList" class="exec-grid">
-        <p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">임원진 정보를 불러오는 중...</p>
+
+      <div class="ledger-toolbar">
+        <div class="subtab-bar" role="tablist">
+          <button type="button" class="subtab-btn active" data-ledger-cat="총회비" onclick="setLedgerCategory('총회비')">총회비</button>
+          <button type="button" class="subtab-btn" data-ledger-cat="1남전도회" onclick="setLedgerCategory('1남전도회')">1남전도회</button>
+          <button type="button" class="subtab-btn" data-ledger-cat="2남전도회" onclick="setLedgerCategory('2남전도회')">2남전도회</button>
+        </div>
+        <select id="ledgerYear" onchange="onLedgerYearChange()"></select>
       </div>
+
+      <div class="ledger-summary-grid">
+        <div class="ledger-stat-card">
+          <span>이월금</span>
+          <strong id="ledgerSumCarry">0원</strong>
+        </div>
+        <div class="ledger-stat-card income">
+          <span>당해 수입 (이월 제외)</span>
+          <strong id="ledgerSumIncome">0원</strong>
+        </div>
+        <div class="ledger-stat-card expense">
+          <span>총지출</span>
+          <strong id="ledgerSumExpense">0원</strong>
+        </div>
+        <div class="ledger-stat-card balance">
+          <span>현재 잔액</span>
+          <strong id="ledgerSumBalance">0원</strong>
+        </div>
+      </div>
+
+      <div id="ledgerTableWrap" class="ledger-scroll">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>일자</th>
+              <th>내용</th>
+              <th>수입</th>
+              <th>지출</th>
+              <th>잔액(누계)</th>
+              <th>비고</th>
+              <th id="ledgerActionTh" style="display:none;">관리</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerTbody"></tbody>
+        </table>
+      </div>
+      <div id="ledgerEmptyState" class="ledger-empty" style="display:none;"></div>
     </div>
   </section>
 
-  <!-- TAB 6: 메시지 남기기 -->
-  <section id="tab-messages" class="tab-view">
+  <!-- TAB 6: 임원진 (임원진 소개 + 메시지 남기기 서브탭) -->
+  <section id="tab-executives" class="tab-view">
     <div class="card">
-      <div class="card-title">
-        <span>💬 메시지 남기기</span>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button class="btn btn-outline btn-sm" onclick="loadMessages()">새로고침</button>
-          <button class="btn btn-primary btn-sm" onclick="openMessageModal()">+ 메시지 작성</button>
+      <div class="subtab-bar" role="tablist">
+        <button type="button" class="subtab-btn active" data-exec-sub="info" onclick="switchExecSubTab('info')">
+          <span>👥 임원진 소개</span>
+        </button>
+        <button type="button" class="subtab-btn" data-exec-sub="messages" onclick="switchExecSubTab('messages')">
+          <span>💬 메시지 남기기</span>
+          <span id="execSubMsgBadge" class="subtab-badge hidden">0</span>
+        </button>
+      </div>
+
+      <div id="execSubInfo">
+        <div class="card-title">
+          <span>👥 임원진 소개</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button class="btn btn-outline btn-sm" onclick="loadExecutives()">새로고침</button>
+            <button class="btn btn-primary btn-sm" id="btnNewExecutive" style="display:none;" onclick="openExecutiveModal()">+ 임원 추가</button>
+          </div>
+        </div>
+        <div id="executivesList" class="exec-grid">
+          <p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">임원진 정보를 불러오는 중...</p>
         </div>
       </div>
-      <div id="messagesList">
-        <p class="hint-text" style="text-align:center; padding:24px 0;">메시지를 불러오는 중...</p>
+
+      <div id="execSubMessages" style="display:none;">
+        <div class="card-title">
+          <span>💬 메시지 남기기</span>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button class="btn btn-outline btn-sm" onclick="loadMessages()">새로고침</button>
+            <button class="btn btn-primary btn-sm" onclick="openMessageModal()">+ 메시지 작성</button>
+          </div>
+        </div>
+        <div id="messagesList">
+          <p class="hint-text" style="text-align:center; padding:24px 0;">메시지를 불러오는 중...</p>
+        </div>
       </div>
     </div>
   </section>
 </main>
 
-<!-- Bottom Navigation -->
+<!-- Bottom Navigation (6 slots: 메시지 → 임원진 내부 이동, 수입지출현황 배치) -->
 <nav class="bottom-dock no-print">
   <button class="dock-btn active" data-tab="write" onclick="switchTab('write')">
     <span class="ico">📝</span><span>보고서 작성</span>
@@ -782,11 +931,11 @@
   <button class="dock-btn" data-tab="dues" onclick="switchTab('dues')">
     <span class="ico">💳</span><span>회비납부</span>
   </button>
+  <button class="dock-btn" data-tab="ledger" onclick="switchTab('ledger')">
+    <span class="ico">📊</span><span style="letter-spacing:-0.04em;">수입지출현황</span>
+  </button>
   <button class="dock-btn" data-tab="executives" onclick="switchTab('executives')">
     <span class="ico">👥</span><span>임원진</span>
-  </button>
-  <button class="dock-btn" data-tab="messages" onclick="switchTab('messages')">
-    <span class="ico">💬</span><span>메시지</span>
     <span id="navMsgBadge" class="dock-badge hidden">0</span>
   </button>
 </nav>
@@ -904,6 +1053,45 @@
   </div>
 </div>
 
+<!-- Income/Expense Ledger Add/Edit Modal -->
+<div id="ledgerModal" class="modal-backdrop">
+  <div class="modal-box" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+    <h3 id="ledgerModalTitle">📊 수입·지출 내역 추가</h3>
+    <input type="hidden" id="editLedgerId">
+    <input type="hidden" id="editLedgerCat">
+    <div class="field">
+      <label>구분</label>
+      <input type="text" id="editLedgerCatDisplay" readonly>
+    </div>
+    <div class="field">
+      <label for="editLedgerDate">일자 *</label>
+      <input type="date" id="editLedgerDate">
+    </div>
+    <div class="field">
+      <label for="editLedgerContent">내용 *</label>
+      <input type="text" id="editLedgerContent" placeholder="예: 전년도 이월, 월회비 수입, 다과비 등">
+    </div>
+    <div class="grid-2">
+      <div class="field">
+        <label for="editLedgerIncome">수입 (원)</label>
+        <input type="number" id="editLedgerIncome" min="0" inputmode="numeric" placeholder="0">
+      </div>
+      <div class="field">
+        <label for="editLedgerExpense">지출 (원)</label>
+        <input type="number" id="editLedgerExpense" min="0" inputmode="numeric" placeholder="0">
+      </div>
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      <label for="editLedgerNote">비고</label>
+      <input type="text" id="editLedgerNote" placeholder="참고 사항 (선택)">
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-outline btn-flex" onclick="closeLedgerModal()">취소</button>
+      <button class="btn btn-primary btn-flex" id="btnSaveLedgerItem" onclick="saveLedgerItem()">저장</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast"></div>
 
 <script>
@@ -929,9 +1117,17 @@ const state = {
   executives: [],
   executiveCandidates: [],
   messages: [],
+  execSubTab: 'info',
   executivesLoaded: false,
   messagesLoaded: false,
   unreadMessageCount: 0,
+  ledgerCategory: '총회비',
+  ledgerYear: String(Math.max(2026, new Date().getFullYear())),
+  ledgerYears: ['2026'],
+  ledgerRows: [],
+  ledgerSummary: null,
+  ledgerCanEdit: { '총회비': false, '1남전도회': false, '2남전도회': false },
+  ledgerLoaded: false,
   selectedDocId: null,
   pendingDeleteId: null,
   editingOriginalStatus: null,
@@ -1183,9 +1379,15 @@ function enterApp(user, auth, data) {
   state.executives = [];
   state.executiveCandidates = [];
   state.messages = [];
+  state.execSubTab = 'info';
   state.executivesLoaded = false;
   state.messagesLoaded = false;
+  state.ledgerRows = [];
+  state.ledgerSummary = null;
+  state.ledgerCanEdit = { '총회비': false, '1남전도회': false, '2남전도회': false };
+  state.ledgerLoaded = false;
   updateUnreadBadge(0);
+  switchExecSubTab('info', true);
   const newExecBtn = document.getElementById('btnNewExecutive');
   if (newExecBtn) newExecBtn.style.display = isExecutiveAdmin() ? 'inline-flex' : 'none';
   loadMessages(true);
@@ -1248,13 +1450,20 @@ function handleLogout() {
   state.executives = [];
   state.executiveCandidates = [];
   state.messages = [];
+  state.execSubTab = 'info';
   state.executivesLoaded = false;
   state.messagesLoaded = false;
+  state.ledgerRows = [];
+  state.ledgerSummary = null;
+  state.ledgerCanEdit = { '총회비': false, '1남전도회': false, '2남전도회': false };
+  state.ledgerLoaded = false;
   updateUnreadBadge(0);
   const execM = document.getElementById('execModal');
   if (execM) execM.classList.remove('open');
   const msgM = document.getElementById('msgModal');
   if (msgM) msgM.classList.remove('open');
+  const ledgerM = document.getElementById('ledgerModal');
+  if (ledgerM) ledgerM.classList.remove('open');
   state.currentTab = 'write';
   state.activeModal = null;
   state.lastBackAt = 0;
@@ -1695,6 +1904,7 @@ function handlePopState(event) {
     document.getElementById('settingsModal').classList.toggle('open', targetModal === 'settings');
     document.getElementById('execModal').classList.toggle('open', targetModal === 'exec');
     document.getElementById('msgModal').classList.toggle('open', targetModal === 'msg');
+    document.getElementById('ledgerModal').classList.toggle('open', targetModal === 'ledger');
     state.activeModal = targetModal;
 
     const targetTab = st.tab || 'write';
@@ -1730,10 +1940,17 @@ function switchTab(tabName, options = {}) {
 
   if (tabName === 'list') renderReportList();
   if (tabName === 'dues') renderDuesTable();
-  if (tabName === 'executives' && !state.executivesLoaded) loadExecutives();
-  if (tabName === 'messages') {
-    if (!state.messagesLoaded) loadMessages();
-    else renderMessages();
+  if (tabName === 'ledger') {
+    if (!state.ledgerLoaded) loadIncomeExpense();
+    else renderIncomeExpense();
+  }
+  if (tabName === 'executives') {
+    if (state.execSubTab === 'messages') {
+      if (!state.messagesLoaded) loadMessages();
+      else renderMessages();
+    } else if (!state.executivesLoaded) {
+      loadExecutives();
+    }
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -2847,23 +3064,49 @@ async function deleteExecutiveByIndex(idx) {
   }
 }
 
-// ===== TAB 6: 메시지 남기기 =====
+// ===== TAB 6-B: 메시지 남기기 (임원진 탭 내부 서브탭) =====
+function switchExecSubTab(subTab, skipLoad = false) {
+  const next = subTab === 'messages' ? 'messages' : 'info';
+  state.execSubTab = next;
+  document.querySelectorAll('[data-exec-sub]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.execSub === next);
+  });
+  const infoEl = document.getElementById('execSubInfo');
+  const msgEl = document.getElementById('execSubMessages');
+  if (infoEl) infoEl.style.display = next === 'info' ? 'block' : 'none';
+  if (msgEl) msgEl.style.display = next === 'messages' ? 'block' : 'none';
+
+  if (skipLoad) return;
+  if (next === 'info' && !state.executivesLoaded) loadExecutives();
+  if (next === 'messages') {
+    if (!state.messagesLoaded) loadMessages();
+    else renderMessages();
+  }
+}
+
 function updateUnreadBadge(count) {
   const n = Math.max(0, Number(count) || 0);
   state.unreadMessageCount = n;
   const headerBadge = document.getElementById('msgUnreadBadge');
   const headerCount = document.getElementById('msgUnreadCount');
   const navBadge = document.getElementById('navMsgBadge');
+  const subBadge = document.getElementById('execSubMsgBadge');
+  const badgeText = n > 99 ? '99+' : String(n);
   if (headerCount) headerCount.textContent = String(n);
   if (headerBadge) headerBadge.classList.toggle('hidden', n <= 0);
   if (navBadge) {
-    navBadge.textContent = n > 99 ? '99+' : String(n);
+    navBadge.textContent = badgeText;
     navBadge.classList.toggle('hidden', n <= 0);
+  }
+  if (subBadge) {
+    subBadge.textContent = badgeText;
+    subBadge.classList.toggle('hidden', n <= 0);
   }
 }
 
 function openMessagesTab() {
-  switchTab('messages');
+  switchTab('executives');
+  switchExecSubTab('messages');
   loadMessages();
 }
 
@@ -2890,7 +3133,7 @@ async function loadMessages(silent = false) {
     state.messagesLoaded = true;
     const count = typeof res.unreadCount === 'number' ? res.unreadCount : computeLocalUnreadCount();
     updateUnreadBadge(count);
-    if (!silent || state.currentTab === 'messages') {
+    if (!silent || (state.currentTab === 'executives' && state.execSubTab === 'messages')) {
       renderMessages();
     }
   } catch (err) {
@@ -3077,6 +3320,223 @@ async function shareMessageToKakao(idx) {
     showToast('메시지 요약과 주소를 복사했습니다. 카카오톡에 붙여넣어 전달해 주세요.', 3800);
   } else {
     prompt('아래 내용을 복사해 카카오톡에 붙여넣어 주세요.', shareText);
+  }
+}
+
+// ===== TAB 5: 수입지출현황 =====
+function populateLedgerYearSelect() {
+  const sel = document.getElementById('ledgerYear');
+  if (!sel) return;
+  const curYear = String(Math.max(2026, new Date().getFullYear()));
+  const set = new Set(['2026', curYear, state.ledgerYear, ...(state.ledgerYears || [])].filter(Boolean));
+  const years = Array.from(set).sort((a, b) => String(b).localeCompare(String(a)));
+  sel.innerHTML = years.map(y => `<option value="${escapeHtml(y)}">${escapeHtml(y)}년</option>`).join('');
+  sel.value = years.includes(state.ledgerYear) ? state.ledgerYear : years[0];
+}
+
+function setLedgerCategory(cat) {
+  if (!['총회비', '1남전도회', '2남전도회'].includes(cat)) return;
+  state.ledgerCategory = cat;
+  document.querySelectorAll('[data-ledger-cat]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.ledgerCat === cat);
+  });
+  loadIncomeExpense(false);
+}
+
+function onLedgerYearChange() {
+  const sel = document.getElementById('ledgerYear');
+  if (!sel) return;
+  state.ledgerYear = sel.value;
+  loadIncomeExpense(false);
+}
+
+async function loadIncomeExpense(showMsg = false) {
+  if (!state.auth) return;
+  populateLedgerYearSelect();
+  const tbody = document.getElementById('ledgerTbody');
+  const emptyEl = document.getElementById('ledgerEmptyState');
+  const wrap = document.getElementById('ledgerTableWrap');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">수입·지출 내역을 불러오는 중...</td></tr>';
+  if (wrap) wrap.style.display = 'block';
+  if (emptyEl) emptyEl.style.display = 'none';
+
+  try {
+    const res = await apiPost({
+      action: 'getIncomeExpense',
+      auth: state.auth,
+      category: state.ledgerCategory,
+      year: state.ledgerYear
+    });
+    if (!res.ok) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(res.error || '수입·지출 내역을 불러오지 못했습니다.')}</td></tr>`;
+      return;
+    }
+    state.ledgerRows = Array.isArray(res.rows) ? res.rows : [];
+    state.ledgerSummary = res.summary || { carryOver: 0, currentYearIncome: 0, totalExpense: 0, currentBalance: 0, count: 0 };
+    state.ledgerCanEdit = res.canEdit || { '총회비': false, '1남전도회': false, '2남전도회': false };
+    if (Array.isArray(res.years) && res.years.length) state.ledgerYears = res.years;
+    state.ledgerLoaded = true;
+    populateLedgerYearSelect();
+    renderIncomeExpense();
+    if (showMsg) showToast(`${state.ledgerYear}년 ${state.ledgerCategory} 내역을 불러왔습니다.`);
+  } catch (err) {
+    if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">불러오기 오류: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function renderIncomeExpense() {
+  const cat = state.ledgerCategory;
+  const editable = Boolean(state.ledgerCanEdit && state.ledgerCanEdit[cat]);
+  const summary = state.ledgerSummary || { carryOver: 0, currentYearIncome: 0, totalExpense: 0, currentBalance: 0 };
+
+  const badge = document.getElementById('ledgerModeBadge');
+  if (badge) {
+    badge.className = editable ? 'mode-badge edit' : 'mode-badge readonly';
+    badge.textContent = editable ? '✏️ 편집 가능' : '🔒 열람 전용';
+  }
+  const addBtn = document.getElementById('btnNewLedgerItem');
+  if (addBtn) addBtn.style.display = editable ? 'inline-flex' : 'none';
+  const actTh = document.getElementById('ledgerActionTh');
+  if (actTh) actTh.style.display = editable ? 'table-cell' : 'none';
+
+  document.getElementById('ledgerSumCarry').textContent = fmtMoney(summary.carryOver);
+  document.getElementById('ledgerSumIncome').textContent = fmtMoney(summary.currentYearIncome);
+  document.getElementById('ledgerSumExpense').textContent = fmtMoney(summary.totalExpense);
+  document.getElementById('ledgerSumBalance').textContent = fmtMoney(summary.currentBalance);
+
+  const tbody = document.getElementById('ledgerTbody');
+  const wrap = document.getElementById('ledgerTableWrap');
+  const emptyEl = document.getElementById('ledgerEmptyState');
+
+  if (!state.ledgerRows.length) {
+    if (wrap) wrap.style.display = 'none';
+    if (emptyEl) {
+      emptyEl.innerHTML = `
+        <div style="margin-bottom:10px;">${escapeHtml(state.ledgerYear)}년 <strong>${escapeHtml(cat)}</strong>에 등록된 수입·지출 내역이 없습니다.</div>
+        ${editable ? `<button type="button" class="btn btn-primary btn-sm" onclick="openLedgerModal()">+ 첫 내역 추가</button>` : ''}
+      `;
+      emptyEl.style.display = 'block';
+    }
+    return;
+  }
+
+  if (wrap) wrap.style.display = 'block';
+  if (emptyEl) emptyEl.style.display = 'none';
+
+  tbody.innerHTML = state.ledgerRows.map((row, idx) => `
+    <tr class="${row.isCarryOver ? 'is-carry' : ''}">
+      <td class="col-date">${escapeHtml(row.date || '-')}</td>
+      <td class="col-desc">${escapeHtml(row.content)}</td>
+      <td class="col-num col-inc">${row.income ? fmtMoney(row.income) : '-'}</td>
+      <td class="col-num col-exp">${row.expense ? fmtMoney(row.expense) : '-'}</td>
+      <td class="col-num col-bal">${fmtMoney(row.balance)}</td>
+      <td class="col-note">${escapeHtml(row.note || '')}</td>
+      ${editable ? `
+        <td class="col-act">
+          <button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:0.76rem;" onclick="editLedgerItemByIndex(${idx})">수정</button>
+          <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px; font-size:0.76rem;" onclick="deleteLedgerItemByIndex(${idx})">삭제</button>
+        </td>
+      ` : ''}
+    </tr>
+  `).join('');
+}
+
+function openLedgerModal(item = null) {
+  const cat = item ? item.category : state.ledgerCategory;
+  if (!state.ledgerCanEdit || !state.ledgerCanEdit[cat]) {
+    showToast(`${cat} 수입·지출 내역 편집 권한이 없습니다.`);
+    return;
+  }
+  document.getElementById('ledgerModalTitle').textContent = item ? '📊 수입·지출 내역 수정' : '📊 수입·지출 내역 추가';
+  document.getElementById('editLedgerId').value = item ? (item.id || '') : '';
+  document.getElementById('editLedgerCat').value = cat;
+  document.getElementById('editLedgerCatDisplay').value = cat;
+  document.getElementById('editLedgerDate').value = item ? (item.date || todayIso()) : `${state.ledgerYear}-${todayIso().slice(5)}`;
+  document.getElementById('editLedgerContent').value = item ? (item.content || '') : '';
+  document.getElementById('editLedgerIncome').value = item && item.income ? item.income : '';
+  document.getElementById('editLedgerExpense').value = item && item.expense ? item.expense : '';
+  document.getElementById('editLedgerNote').value = item ? (item.note || '') : '';
+  document.getElementById('ledgerModal').classList.add('open');
+  state.activeModal = 'ledger';
+  pushAppHistory(state.currentTab, state.selectedDocId, 'ledger');
+}
+
+function closeLedgerModal(fromHistory = false) {
+  document.getElementById('ledgerModal').classList.remove('open');
+  state.activeModal = null;
+  const curState = safeGetHistoryState();
+  if (!fromHistory && curState && curState.modal === 'ledger') {
+    try { window.history.back(); } catch (e) {}
+  }
+}
+
+function editLedgerItemByIndex(idx) {
+  const item = state.ledgerRows[idx];
+  if (item) openLedgerModal(item);
+}
+
+async function saveLedgerItem() {
+  const id = document.getElementById('editLedgerId').value.trim();
+  const category = document.getElementById('editLedgerCat').value.trim() || state.ledgerCategory;
+  const date = document.getElementById('editLedgerDate').value.trim();
+  const content = document.getElementById('editLedgerContent').value.trim();
+  const income = Number(document.getElementById('editLedgerIncome').value) || 0;
+  const expense = Number(document.getElementById('editLedgerExpense').value) || 0;
+  const note = document.getElementById('editLedgerNote').value.trim();
+
+  if (!date || !content) {
+    showToast('일자와 내용을 모두 입력해 주세요.');
+    return;
+  }
+  if (income < 0 || expense < 0) {
+    showToast('금액은 0 이상이어야 합니다.');
+    return;
+  }
+  if (income === 0 && expense === 0) {
+    showToast('수입 또는 지출 금액을 입력해 주세요.');
+    return;
+  }
+
+  const btn = document.getElementById('btnSaveLedgerItem');
+  btn.disabled = true;
+  btn.textContent = '저장 중...';
+  try {
+    const res = await apiPost({
+      action: 'saveIncomeExpense',
+      auth: state.auth,
+      item: { id, category, year: date.slice(0, 4), date, content, income, expense, note }
+    });
+    if (!res.ok) {
+      showToast(res.error || '저장에 실패했습니다.');
+      return;
+    }
+    closeLedgerModal();
+    state.ledgerYear = date.slice(0, 4);
+    showToast(id ? '내역이 수정되었습니다.' : '내역이 등록되었습니다.');
+    await loadIncomeExpense(false);
+  } catch (err) {
+    showToast('저장 오류: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '저장';
+  }
+}
+
+async function deleteLedgerItemByIndex(idx) {
+  const item = state.ledgerRows[idx];
+  if (!item) return;
+  if (!confirm(`[${item.date}] ${item.content} 내역을 삭제하시겠습니까?`)) return;
+
+  try {
+    const res = await apiPost({ action: 'deleteIncomeExpense', auth: state.auth, id: item.id });
+    if (!res.ok) {
+      showToast(res.error || '삭제에 실패했습니다.');
+      return;
+    }
+    showToast('내역이 삭제되었습니다.');
+    await loadIncomeExpense(false);
+  } catch (err) {
+    showToast('삭제 오류: ' + err.message);
   }
 }
 
