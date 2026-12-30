@@ -44,10 +44,17 @@
     font-weight: 800; font-size: 1rem;
   }
   .sync-badge {
-    font-size: 0.72rem; padding: 2px 8px; border-radius: 999px;
-    background: rgba(255,255,255,0.16); color: #e2e8f0; font-weight: 600;
+    font-size: 0.74rem; padding: 3px 9px; border-radius: 999px;
+    background: #334155; color: #ffffff; font-weight: 700;
+    border: 1px solid rgba(255,255,255,0.35);
+    text-shadow: 0 1px 1px rgba(0,0,0,0.2);
+    transition: background-color 0.18s ease, border-color 0.18s ease;
   }
-  .sync-badge.online { background: #16a34a; color: #fff; }
+  .sync-badge.online { background: #1d4ed8; color: #ffffff; border-color: #93c5fd; }
+  .sync-badge.syncing,
+  .sync-badge.done { background: #d97706; color: #ffffff; border-color: #fde68a; font-weight: 800; }
+  .sync-badge.deleting,
+  .sync-badge.error { background: #dc2626; color: #ffffff; border-color: #fecaca; font-weight: 800; }
   .user-pill {
     font-size: 0.74rem; padding: 3px 8px; border-radius: 999px;
     background: rgba(255,255,255,0.22); color: #fff; font-weight: 600;
@@ -775,10 +782,28 @@ function showToast(msg, ms = 2600) {
   toastTimer = setTimeout(() => { el.style.display = 'none'; }, ms);
 }
 
-function setSyncBadge(text, online) {
+let syncBadgeResetTimer = null;
+function setSyncBadge(text, status = 'default', autoResetMs = 0) {
   const el = document.getElementById('syncBadge');
+  if (!el) return;
+  clearTimeout(syncBadgeResetTimer);
+  syncBadgeResetTimer = null;
+
+  const mode = typeof status === 'boolean' ? (status ? 'online' : 'default') : String(status || 'default');
   el.textContent = text;
-  el.classList.toggle('online', Boolean(online));
+  el.classList.remove('online', 'syncing', 'deleting', 'done', 'error');
+  if (mode !== 'default') {
+    el.classList.add(mode);
+  }
+
+  if (autoResetMs > 0) {
+    syncBadgeResetTimer = setTimeout(() => {
+      syncBadgeResetTimer = null;
+      if (state.auth) {
+        setSyncBadge('구글시트 연결됨', 'online');
+      }
+    }, autoResetMs);
+  }
 }
 
 function changeFontSize(delta) {
@@ -946,9 +971,13 @@ function handleLogout() {
   showToast('로그아웃되었습니다.');
 }
 
-async function syncFromServer(showMsg = false) {
-  if (!state.auth) return;
-  setSyncBadge('동기화 중...', false);
+async function syncFromServer(showMsg = false, options = {}) {
+  if (!state.auth) return false;
+  const busyText = options.busyText || '동기화 중...';
+  const busyMode = options.busyMode || 'syncing';
+  const skipSuccessBadge = Boolean(options.skipSuccessBadge);
+
+  setSyncBadge(busyText, busyMode);
   try {
     const res = await apiPost({ action: 'init', auth: state.auth });
     if (!res.ok) {
@@ -958,24 +987,28 @@ async function syncFromServer(showMsg = false) {
       } else {
         showToast(res.error || '동기화에 실패했습니다.');
       }
-      setSyncBadge('동기화 오류', false);
-      return;
+      setSyncBadge('동기화 오류', 'error');
+      return false;
     }
     state.orgs = Array.isArray(res.orgs) ? res.orgs : [];
     state.members = Array.isArray(res.members) ? res.members : [];
     state.reports = Array.isArray(res.reports) ? res.reports : [];
     state.dues = res.dues || {};
 
-    setSyncBadge('구글시트 연결됨', true);
+    if (!skipSuccessBadge) {
+      setSyncBadge('구글시트 연결됨', 'online');
+    }
     populateOrgSelects();
     renderMemberChips();
     renderReportList();
     renderDuesTable();
     if (state.selectedDocId) renderPreview(state.selectedDocId);
     if (showMsg) showToast('최신 데이터를 불러왔습니다.');
+    return true;
   } catch (err) {
-    setSyncBadge('연결 오류', false);
+    setSyncBadge('연결 오류', 'error');
     if (showMsg) showToast('서버 연결에 실패했습니다.');
+    return false;
   }
 }
 
@@ -1862,20 +1895,37 @@ function cancelDeleteReport() {
   state.pendingDeleteId = null;
   renderPreview(state.selectedDocId);
 }
+let isDeletingReport = false;
 async function confirmDeleteReport(docId) {
+  if (isDeletingReport) return;
+  isDeletingReport = true;
+  setSyncBadge('보고서 삭제 중...', 'deleting');
+  showToast('보고서 삭제 중...', 10000);
   try {
     const res = await apiPost({ action: 'deleteReport', auth: state.auth, docId });
     if (!res.ok) {
-      showToast(res.error || '삭제에 실패했습니다.');
+      setSyncBadge('보고서 삭제 실패', 'error', 3000);
+      showToast(res.error || '보고서 삭제에 실패했습니다.');
       return;
     }
     state.pendingDeleteId = null;
     state.selectedDocId = null;
-    await syncFromServer(false);
+    const synced = await syncFromServer(false, {
+      busyText: '보고서 삭제 중...',
+      busyMode: 'deleting',
+      skipSuccessBadge: true
+    });
+    if (!state.auth) return;
+    if (synced) {
+      setSyncBadge('보고서 삭제 완료', 'done', 2800);
+    }
     showToast('보고서가 삭제되었습니다.');
     switchTab('list');
   } catch (err) {
-    showToast('삭제 오류: ' + err.message);
+    setSyncBadge('보고서 삭제 실패', 'error', 3000);
+    showToast('보고서 삭제 실패: ' + err.message);
+  } finally {
+    isDeletingReport = false;
   }
 }
 
