@@ -367,6 +367,39 @@
     border: 1px solid #bfdbfe; font-size: 0.78rem; font-weight: 800;
     padding: 3px 10px; border-radius: 999px;
   }
+  .exec-chief-badge {
+    display: inline-block; background: #d97706; color: #fff;
+    font-size: 0.74rem; font-weight: 800; padding: 3px 9px; border-radius: 999px;
+  }
+  .exec-role-badges {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .exec-role-row {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .exec-role-row select { flex: 1; }
+  .chief-toggle-btn {
+    flex-shrink: 0; padding: 9px 13px; border-radius: 9px;
+    border: 1.5px solid var(--border); background: #f8fafc;
+    color: var(--muted); font-size: 0.86rem; font-weight: 700;
+    cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
+  }
+  .chief-toggle-btn.active {
+    background: #d97706; border-color: #b45309; color: #fff;
+  }
+  .chief-toggle-btn.hidden { display: none; }
+  .label-with-badge {
+    display: flex !important; align-items: center; gap: 6px;
+  }
+  .auto-badge {
+    display: inline-block; background: #e0f2fe; color: #0369a1;
+    font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+  }
+  .exec-auto-info {
+    margin-top: 12px; padding: 9px 11px; background: #f8fafc;
+    border: 1px solid #e2e8f0; border-radius: 9px;
+    font-size: 0.78rem; color: var(--muted); line-height: 1.55;
+  }
   .exec-term { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
   .exec-name { font-size: 1.08rem; font-weight: 800; color: var(--text); margin: 4px 0 2px; }
   .exec-org { font-size: 0.84rem; color: var(--primary-light); font-weight: 700; }
@@ -807,34 +840,32 @@
     <input type="hidden" id="editExecOrigOrg">
     <div id="execSyncNotice" class="dir-sync-banner" style="display:none;"></div>
     <div class="field">
-      <label for="editExecMemberSelect">원본 주소록에서 회원 선택 (활성 회원)</label>
-      <select id="editExecMemberSelect" onchange="onExecMemberSelectChange()"></select>
-    </div>
-    <div class="field">
       <label for="editExecRole">직책 *</label>
-      <input type="text" id="editExecRole" placeholder="예: 회장, 총무, 회계">
+      <div class="exec-role-row">
+        <select id="editExecRole" onchange="onExecRoleChange()">
+          <option value="회장">회장</option>
+          <option value="총무">총무</option>
+          <option value="회계">회계</option>
+        </select>
+        <button type="button" id="btnToggleChief" class="chief-toggle-btn" aria-pressed="false" onclick="toggleChiefButton()">총회장</button>
+      </div>
     </div>
     <div class="field">
       <label for="editExecName">이름 *</label>
-      <input type="text" id="editExecName" placeholder="임원 성명을 입력하세요">
+      <select id="editExecName" onchange="onExecNameChange()">
+        <option value="">임원 성명을 선택하세요</option>
+      </select>
     </div>
-    <div class="grid-2">
-      <div class="field">
-        <label for="editExecOrg">소속</label>
-        <input type="text" id="editExecOrg" placeholder="예: 제1남전도회">
-      </div>
-      <div class="field">
-        <label for="editExecTerm">임기</label>
-        <input type="text" id="editExecTerm" placeholder="예: 2026년">
-      </div>
+    <div class="field" style="margin-bottom:0;">
+      <label for="editExecOrg" class="label-with-badge">
+        <span>소속</span>
+        <span class="auto-badge">자동 반영</span>
+      </label>
+      <input type="text" id="editExecOrg" readonly placeholder="이름을 선택하면 소속이 자동으로 입력됩니다">
     </div>
-    <div class="field">
-      <label for="editExecOrder">정렬순서</label>
-      <input type="number" id="editExecOrder" inputmode="numeric" placeholder="숫자가 작을수록 먼저 표시 (예: 1)">
-    </div>
-    <div class="field">
-      <label for="editExecGreeting">인사말</label>
-      <textarea id="editExecGreeting" placeholder="회원들에게 전할 인사말을 입력하세요"></textarea>
+    <div class="exec-auto-info">
+      <div>• 정렬순서: 제1남전도회 → 회장 → 총무 → 회계 순으로 자동 정렬</div>
+      <div>• 임기: 2년 (홀수년도 시작 · <span id="execAutoTermPreview"></span>)</div>
     </div>
     <div class="btn-row">
       <button class="btn btn-outline btn-flex" onclick="closeExecutiveModal()">취소</button>
@@ -896,6 +927,7 @@ const state = {
   reports: [],
   dues: {},
   executives: [],
+  executiveCandidates: [],
   messages: [],
   executivesLoaded: false,
   messagesLoaded: false,
@@ -1149,6 +1181,7 @@ function enterApp(user, auth, data) {
   renderDuesTable();
 
   state.executives = [];
+  state.executiveCandidates = [];
   state.messages = [];
   state.executivesLoaded = false;
   state.messagesLoaded = false;
@@ -1213,6 +1246,7 @@ function handleLogout() {
   state.user = null;
   state.selectedDocId = null;
   state.executives = [];
+  state.executiveCandidates = [];
   state.messages = [];
   state.executivesLoaded = false;
   state.messagesLoaded = false;
@@ -1487,7 +1521,7 @@ async function refreshMasterDirectory(showMsg = false) {
     renderMemberChips();
     renderDuesTable();
     if (document.getElementById('execModal').classList.contains('open')) {
-      populateExecMemberSelect();
+      populateExecutiveNameSelect();
     }
     if (showMsg) {
       showToast(
@@ -2504,6 +2538,44 @@ function isExecutiveAdmin() {
   return roles.some(r => adminRoles.includes(String(r || '').trim()));
 }
 
+function calcAutoExecutiveTerm(baseYear) {
+  const y = Number(baseYear) || new Date().getFullYear();
+  const startYear = (y % 2 === 0) ? (y - 1) : y;
+  return `${startYear}~${startYear + 1}년`;
+}
+
+function getExecOrgRank(org) {
+  const s = String(org || '').trim();
+  const m1 = s.match(/제\s*(\d+)\s*남전도회/);
+  if (m1) return parseInt(m1[1], 10);
+  const m2 = s.match(/(\d+)/);
+  if (m2) return parseInt(m2[1], 10);
+  return 9999;
+}
+
+function getExecRoleRank(role) {
+  const r = String(role || '').trim();
+  if (r === '회장') return 1;
+  if (r === '총무') return 2;
+  if (r === '회계') return 3;
+  return 99;
+}
+
+function sortExecutivesList(list) {
+  return [...list].sort((a, b) => {
+    const oa = getExecOrgRank(a.org);
+    const ob = getExecOrgRank(b.org);
+    if (oa !== ob) return oa - ob;
+    const orgCmp = String(a.org || '').localeCompare(String(b.org || ''), 'ko');
+    if (orgCmp !== 0) return orgCmp;
+    const ra = getExecRoleRank(a.role);
+    const rb = getExecRoleRank(b.role);
+    if (ra !== rb) return ra - rb;
+    if (Boolean(a.isChief) !== Boolean(b.isChief)) return a.isChief ? -1 : 1;
+    return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+  });
+}
+
 async function loadExecutives() {
   if (!state.auth) return;
   const wrap = document.getElementById('executivesList');
@@ -2516,7 +2588,10 @@ async function loadExecutives() {
       if (wrap) wrap.innerHTML = `<p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">${escapeHtml(res.error || '임원진 정보를 불러오지 못했습니다.')}</p>`;
       return;
     }
-    state.executives = Array.isArray(res.executives) ? res.executives : [];
+    state.executives = sortExecutivesList(Array.isArray(res.executives) ? res.executives : []);
+    if (Array.isArray(res.candidates)) {
+      state.executiveCandidates = res.candidates;
+    }
     if (res.directorySync) state.directorySync = res.directorySync;
     state.executivesLoaded = true;
     renderExecutives();
@@ -2534,17 +2609,20 @@ function renderExecutives() {
     return;
   }
 
+  const autoTerm = calcAutoExecutiveTerm();
   wrap.innerHTML = state.executives.map((ex, idx) => `
     <div class="exec-card">
       <div>
         <div class="exec-top">
-          <span class="exec-role-badge">${escapeHtml(ex.role || '임원')}</span>
-          ${ex.term ? `<span class="exec-term">임기 ${escapeHtml(ex.term)}</span>` : ''}
+          <div class="exec-role-badges">
+            <span class="exec-role-badge">${escapeHtml(ex.role || '임원')}</span>
+            ${ex.isChief && ex.role === '회장' ? '<span class="exec-chief-badge">⭐ 총회장</span>' : ''}
+          </div>
+          <span class="exec-term">임기 ${escapeHtml(ex.term || autoTerm)}</span>
         </div>
         <div class="exec-name">${escapeHtml(ex.name)}</div>
         ${ex.org ? `<div class="exec-org">${escapeHtml(ex.org)}</div>` : ''}
       </div>
-      ${ex.greeting ? `<div class="exec-greeting">${escapeHtml(ex.greeting)}</div>` : ''}
       ${canAdmin ? `
         <div class="exec-admin-actions">
           <button type="button" class="btn btn-outline btn-sm" onclick="editExecutiveByIndex(${idx})">수정</button>
@@ -2555,49 +2633,98 @@ function renderExecutives() {
   `).join('');
 }
 
-function populateExecMemberSelect(exec = null) {
-  const sel = document.getElementById('editExecMemberSelect');
-  if (!sel) return;
-  const activeMembers = state.members
-    .filter(m => !m.inactive && m.name)
-    .map(m => ({
-      ...m,
-      fullName: m.fullName || `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim()
-    }))
-    .sort((a, b) =>
-      String(a.orgName || '').localeCompare(String(b.orgName || ''), 'ko') ||
-      String(a.name || '').localeCompare(String(b.name || ''), 'ko')
-    );
+function setChiefToggleState(checked) {
+  const btn = document.getElementById('btnToggleChief');
+  if (!btn) return;
+  const active = Boolean(checked);
+  btn.classList.toggle('active', active);
+  btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  btn.textContent = active ? '✓ 총회장' : '총회장';
+}
 
-  let html = '<option value="">-- 직접 입력 또는 주소록에서 선택 --</option>';
-  activeMembers.forEach((m, idx) => {
-    const label = `${m.orgName ? m.orgName + ' · ' : ''}${m.fullName}`;
-    html += `<option value="${idx}">${escapeHtml(label)}</option>`;
-  });
-  sel.innerHTML = html;
-  sel._candidates = activeMembers;
-
-  if (exec) {
-    const foundIdx = activeMembers.findIndex(m =>
-      (exec.memberKey && m.memberKey && m.memberKey === exec.memberKey) ||
-      ((m.fullName === exec.name || m.name === exec.name) && (!exec.org || m.orgName === exec.org))
-    );
-    sel.value = foundIdx >= 0 ? String(foundIdx) : '';
-  } else {
-    sel.value = '';
+function onExecRoleChange() {
+  const role = document.getElementById('editExecRole').value;
+  const btn = document.getElementById('btnToggleChief');
+  if (!btn) return;
+  const isPresident = role === '회장';
+  btn.classList.toggle('hidden', !isPresident);
+  btn.disabled = !isPresident;
+  if (!isPresident) {
+    setChiefToggleState(false);
   }
 }
 
-function onExecMemberSelectChange() {
-  const sel = document.getElementById('editExecMemberSelect');
-  if (!sel || !sel._candidates) return;
-  const idx = sel.value === '' ? -1 : Number(sel.value);
-  if (idx < 0 || !sel._candidates[idx]) return;
-  const chosen = sel._candidates[idx];
-  document.getElementById('editExecName').value = chosen.fullName || chosen.name || '';
-  if (chosen.orgName) {
-    document.getElementById('editExecOrg').value = chosen.orgName;
+function toggleChiefButton() {
+  const btn = document.getElementById('btnToggleChief');
+  if (!btn || btn.disabled) return;
+  const next = btn.getAttribute('aria-pressed') !== 'true';
+  setChiefToggleState(next);
+}
+
+function getExecutiveCandidateList() {
+  const base = (Array.isArray(state.executiveCandidates) && state.executiveCandidates.length > 0)
+    ? state.executiveCandidates
+    : state.members
+        .filter(m => !m.inactive && m.name)
+        .map(m => ({
+          name: m.name,
+          org: m.orgName,
+          roleTitle: m.role,
+          fullName: m.fullName || `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim(),
+          memberKey: m.memberKey || ''
+        }));
+
+  return [...base]
+    .filter(m => m && m.name)
+    .sort((a, b) => {
+      const oa = getExecOrgRank(a.org);
+      const ob = getExecOrgRank(b.org);
+      if (oa !== ob) return oa - ob;
+      const orgCmp = String(a.org || '').localeCompare(String(b.org || ''), 'ko');
+      if (orgCmp !== 0) return orgCmp;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'ko');
+    });
+}
+
+function populateExecutiveNameSelect(selectedExec = null) {
+  const sel = document.getElementById('editExecName');
+  if (!sel) return;
+  const candidates = getExecutiveCandidateList();
+  let html = '<option value="">임원 성명을 선택하세요</option>';
+  candidates.forEach((c, idx) => {
+    const displayName = c.fullName || (c.roleTitle ? `${c.name} ${c.roleTitle}` : c.name);
+    const label = c.org ? `${displayName} (${c.org})` : displayName;
+    html += `<option value="${idx}">${escapeHtml(label)}</option>`;
+  });
+
+  let selectedIdx = -1;
+  if (selectedExec && selectedExec.name) {
+    selectedIdx = candidates.findIndex(c => {
+      const full = c.fullName || (c.roleTitle ? `${c.name} ${c.roleTitle}` : c.name);
+      return (selectedExec.memberKey && c.memberKey && selectedExec.memberKey === c.memberKey) ||
+        ((c.name === selectedExec.name || full === selectedExec.name) && (!selectedExec.org || c.org === selectedExec.org));
+    });
+    if (selectedIdx === -1) {
+      candidates.push({ name: selectedExec.name, org: selectedExec.org || '', roleTitle: '', fullName: selectedExec.name });
+      selectedIdx = candidates.length - 1;
+      const label = selectedExec.org ? `${selectedExec.name} (${selectedExec.org})` : selectedExec.name;
+      html += `<option value="${selectedIdx}">${escapeHtml(label)}</option>`;
+    }
   }
+
+  sel.innerHTML = html;
+  sel._candidates = candidates;
+  sel.value = selectedIdx >= 0 ? String(selectedIdx) : '';
+  onExecNameChange();
+}
+
+function onExecNameChange() {
+  const sel = document.getElementById('editExecName');
+  const orgInput = document.getElementById('editExecOrg');
+  if (!sel || !orgInput) return;
+  const idx = sel.value === '' ? -1 : Number(sel.value);
+  const chosen = (sel._candidates && idx >= 0) ? sel._candidates[idx] : null;
+  orgInput.value = chosen ? (chosen.org || '') : '';
 }
 
 function openExecutiveModal(exec = null) {
@@ -2606,18 +2733,21 @@ function openExecutiveModal(exec = null) {
     return;
   }
   renderDirectorySyncBanners();
-  populateExecMemberSelect(exec);
   document.getElementById('execModalTitle').textContent = exec ? '👥 임원 정보 수정' : '👥 임원 추가';
   document.getElementById('editExecRow').value = exec ? (exec.rowIndex || '') : '';
   document.getElementById('editExecOrigRole').value = exec ? (exec.role || '') : '';
   document.getElementById('editExecOrigName').value = exec ? (exec.name || '') : '';
   document.getElementById('editExecOrigOrg').value = exec ? (exec.org || '') : '';
-  document.getElementById('editExecRole').value = exec ? (exec.role || '') : '';
-  document.getElementById('editExecName').value = exec ? (exec.name || '') : '';
-  document.getElementById('editExecOrg').value = exec ? (exec.org || '') : '';
-  document.getElementById('editExecTerm').value = exec ? (exec.term || '') : '';
-  document.getElementById('editExecOrder').value = exec && exec.sortOrder !== '' && exec.sortOrder !== undefined ? exec.sortOrder : '';
-  document.getElementById('editExecGreeting').value = exec ? (exec.greeting || '') : '';
+
+  const validRoles = ['회장', '총무', '회계'];
+  const roleVal = exec && validRoles.includes(exec.role) ? exec.role : '회장';
+  document.getElementById('editExecRole').value = roleVal;
+  onExecRoleChange();
+  setChiefToggleState(Boolean(exec && roleVal === '회장' && exec.isChief));
+
+  populateExecutiveNameSelect(exec || null);
+  const termPreview = document.getElementById('execAutoTermPreview');
+  if (termPreview) termPreview.textContent = calcAutoExecutiveTerm();
   document.getElementById('execModal').classList.add('open');
   state.activeModal = 'exec';
   pushAppHistory(state.currentTab, state.selectedDocId, 'exec');
@@ -2644,14 +2774,16 @@ async function saveExecutive() {
   const origName = document.getElementById('editExecOrigName').value.trim();
   const origOrg = document.getElementById('editExecOrigOrg').value.trim();
   const role = document.getElementById('editExecRole').value.trim();
-  const name = document.getElementById('editExecName').value.trim();
+  const nameSel = document.getElementById('editExecName');
+  const idx = nameSel.value === '' ? -1 : Number(nameSel.value);
+  const chosen = (nameSel._candidates && idx >= 0) ? nameSel._candidates[idx] : null;
+  const name = chosen ? (chosen.fullName || (chosen.roleTitle ? `${chosen.name} ${chosen.roleTitle}` : chosen.name)) : '';
   const org = document.getElementById('editExecOrg').value.trim();
-  const term = document.getElementById('editExecTerm').value.trim();
-  const sortOrder = document.getElementById('editExecOrder').value.trim();
-  const greeting = document.getElementById('editExecGreeting').value.trim();
+  const chiefBtn = document.getElementById('btnToggleChief');
+  const isChief = role === '회장' && Boolean(chiefBtn && chiefBtn.getAttribute('aria-pressed') === 'true');
 
   if (!role || !name) {
-    showToast('직책과 이름을 모두 입력해 주세요.');
+    showToast('직책과 이름을 모두 선택해 주세요.');
     return;
   }
 
@@ -2665,9 +2797,7 @@ async function saveExecutive() {
       role,
       name,
       org,
-      term,
-      greeting,
-      sortOrder
+      isChief
     };
     if (rowIndex) {
       payload.rowIndex = Number(rowIndex);
