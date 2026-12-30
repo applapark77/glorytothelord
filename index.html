@@ -1219,6 +1219,15 @@ function setSwrPill(id, visible) {
   if (el) el.classList.toggle('hidden', !visible);
 }
 
+function handleAuthExpiredIfNeeded(res) {
+  if (res && !res.ok && res.error && String(res.error).includes('인증')) {
+    handleLogout();
+    showLoginError('인증이 만료되었거나 권한이 변경되었습니다. 다시 로그인해 주세요.');
+    return true;
+  }
+  return false;
+}
+
 
 const state = {
   scriptUrl: localStorage.getItem(LS_URL_KEY) || DEFAULT_SCRIPT_URL,
@@ -1550,6 +1559,7 @@ async function handleLogin(autoAuth = null) {
     const res = await apiPost({ action: 'login', name, password });
     if (!res.ok) {
       if (autoAuth) {
+        clearAllSwrCache(false);
         localStorage.removeItem(LS_AUTH_KEY);
       }
       showLoginError(res.error || '비밀번호가 일치하지 않습니다.');
@@ -1620,7 +1630,7 @@ async function syncFromServer(showMsg = false, options = {}) {
 
   setSyncBadge(busyText, busyMode);
   try {
-    const res = await apiPost({ action: 'init', auth: state.auth });
+    const res = await apiPost({ action: 'init', auth: state.auth, forceRefresh: Boolean(showMsg) });
     if (!res.ok) {
       if (res.error && res.error.includes('인증')) {
         handleLogout();
@@ -3046,6 +3056,7 @@ async function loadExecutives(forceRefresh = false) {
 
   try {
     const res = await apiPost({ action: 'getExecutives', auth: state.auth, forceRefresh: Boolean(forceRefresh) });
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
       if (!hasImmediateView && wrap) {
         wrap.innerHTML = `<p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">${escapeHtml(res.error || '임원진 정보를 불러오지 못했습니다.')}</p>`;
@@ -3298,6 +3309,7 @@ async function saveExecutive() {
       payload.origOrg = origOrg;
     }
     const res = await apiPost(payload);
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
       showToast(res.error || '저장에 실패했습니다.');
       return;
@@ -3332,6 +3344,7 @@ async function deleteExecutiveByIndex(idx) {
       origName: exec.name,
       origOrg: exec.org
     });
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
       showToast(res.error || '삭제에 실패했습니다.');
       return;
@@ -3508,6 +3521,7 @@ async function loadMessages(silent = false, forceRefresh = false) {
 
   try {
     const res = await apiPost({ action: 'getMessages', auth: state.auth });
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
       const errMsg = res.error || '메시지를 불러오지 못했습니다.';
       state.messagesError = errMsg;
@@ -3742,6 +3756,7 @@ async function submitMessage() {
       title: '',
       content
     });
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
       const errMsg = res.error || '메시지 등록에 실패했습니다.';
       state.messages = state.messages.filter(m => m.id !== tempId);
@@ -3762,13 +3777,15 @@ async function submitMessage() {
     };
     state.messages = state.messages.map(m => (m.id === tempId ? confirmed : m));
     state.lastSentMessage = confirmed;
+    const nextUnread = computeLocalUnreadCount();
+    updateUnreadBadge(nextUnread);
     swrCacheSet('messages', {
       messages: state.messages.filter(m => !m._sending),
-      unreadCount: computeLocalUnreadCount()
+      unreadCount: nextUnread
     });
     renderMessages();
     showToast(`${target}님께 메시지를 남겼습니다.`);
-    await loadMessages(false);
+    loadMessages(true);
   } catch (err) {
     const errMsg = err && err.message ? err.message : '네트워크 오류';
     state.messages = state.messages.filter(m => m.id !== tempId);
@@ -3780,23 +3797,50 @@ async function submitMessage() {
 
 async function markMessageAsRead(id) {
   if (!id || !state.auth) return;
+  const target = state.messages.find(m => m.id === id);
+  const prevRead = target ? Boolean(target.isRead) : false;
+
+  // Optimistic UI: 즉시 읽음 상태 및 배지 반영, 실패 시 원복
+  if (target && !prevRead) {
+    target.isRead = true;
+    const optUnread = computeLocalUnreadCount();
+    updateUnreadBadge(optUnread);
+    swrCacheSet('messages', {
+      messages: state.messages.filter(m => !m._sending),
+      unreadCount: optUnread
+    });
+    renderMessages();
+  }
+
   try {
     const res = await apiPost({ action: 'markMessageRead', auth: state.auth, id });
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
+      if (target) {
+        target.isRead = prevRead;
+        const rollbackUnread = computeLocalUnreadCount();
+        updateUnreadBadge(rollbackUnread);
+        swrCacheSet('messages', {
+          messages: state.messages.filter(m => !m._sending),
+          unreadCount: rollbackUnread
+        });
+        renderMessages();
+      }
       showToast(res.error || '읽음 처리에 실패했습니다.');
       return;
     }
-    const target = state.messages.find(m => m.id === id);
-    if (target) target.isRead = true;
-    const nextUnread = computeLocalUnreadCount();
-    updateUnreadBadge(nextUnread);
-    swrCacheSet('messages', {
-      messages: state.messages.filter(m => !m._sending),
-      unreadCount: nextUnread
-    });
-    renderMessages();
     showToast('읽음 처리되었습니다.');
   } catch (err) {
+    if (target) {
+      target.isRead = prevRead;
+      const rollbackUnread = computeLocalUnreadCount();
+      updateUnreadBadge(rollbackUnread);
+      swrCacheSet('messages', {
+        messages: state.messages.filter(m => !m._sending),
+        unreadCount: rollbackUnread
+      });
+      renderMessages();
+    }
     showToast('읽음 처리 오류: ' + err.message);
   }
 }
@@ -4007,6 +4051,7 @@ async function loadIncomeExpense(showMsg = false, forceRefresh = false) {
       forceRefresh: Boolean(forceRefresh)
     });
     if (reqSeq !== state.ledgerReqSeq) return;
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
       const errMsg = res.error || '수입·지출 내역을 불러오지 못했습니다.';
       showLedgerActionError(errMsg);
@@ -4255,6 +4300,7 @@ async function saveLedgerItem() {
       auth: state.auth,
       item: { id, category, year: date.slice(0, 4), date, content, income, expense, note }
     });
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
       const errMsg = res.error || '저장에 실패했습니다.';
       showLedgerModalError(errMsg);
@@ -4300,6 +4346,7 @@ async function confirmDeleteLedgerItem(idx) {
   showLedgerActionError('');
   try {
     const res = await apiPost({ action: 'deleteIncomeExpense', auth: state.auth, id: item.id });
+    if (handleAuthExpiredIfNeeded(res)) return;
     if (!res.ok) {
       const errMsg = res.error || '삭제에 실패했습니다.';
       showLedgerActionError(errMsg);
