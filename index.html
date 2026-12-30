@@ -403,6 +403,18 @@
   .exec-term { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
   .exec-name { font-size: 1.08rem; font-weight: 800; color: var(--text); margin: 4px 0 2px; }
   .exec-org { font-size: 0.84rem; color: var(--primary-light); font-weight: 700; }
+  .exec-main-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; margin-top: 2px;
+  }
+  .exec-main-info { min-width: 0; flex: 1; }
+  .btn-exec-msg {
+    flex-shrink: 0; border: 1px solid #bfdbfe; background: #eff6ff;
+    color: var(--primary); border-radius: 8px; padding: 6px 10px;
+    font-size: 0.8rem; font-weight: 800; cursor: pointer; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .btn-exec-msg:active { background: #dbeafe; }
   .exec-greeting {
     background: #f8fafc; border-left: 3px solid var(--warning);
     border-radius: 8px; padding: 9px 11px; font-size: 0.86rem;
@@ -548,6 +560,12 @@
   .ledger-table td.col-note { color: var(--muted); font-size: 0.78rem; min-width: 80px; }
   .ledger-table td.col-act { text-align: center; white-space: nowrap; }
   .ledger-table tr.is-carry td { background: #fffbeb; }
+  .ledger-table tr.is-auto-carry td { background: #fef9c3; }
+  .ledger-auto-tag {
+    display: inline-block; margin-left: 5px; font-size: 0.68rem; font-weight: 800;
+    padding: 1px 6px; border-radius: 999px; background: #fef3c7; color: #92400e;
+    border: 1px solid #f59e0b; vertical-align: middle;
+  }
   .ledger-empty {
     text-align: center; padding: 34px 16px; color: var(--muted); font-size: 0.9rem;
   }
@@ -855,6 +873,10 @@
         </div>
       </div>
 
+      <div id="ledgerCarryNotice" class="dir-sync-banner fallback" style="display:none;"></div>
+      <div id="ledgerActionError" class="login-err" style="text-align:left; margin-bottom:10px;"></div>
+      <div id="ledgerEditHint" class="hint-text" style="display:none; margin-bottom:8px;">✏️ 편집 모드: 상단 <strong>+ 내역 추가</strong> 또는 각 행 오른쪽 <strong>수정·삭제</strong> 버튼을 눌러 관리하세요.</div>
+
       <div id="ledgerTableWrap" class="ledger-scroll">
         <table class="ledger-table">
           <thead>
@@ -871,6 +893,7 @@
           <tbody id="ledgerTbody"></tbody>
         </table>
       </div>
+      <div id="ledgerEmptySubNote" class="hint-text" style="display:none; text-align:center; padding:14px 8px;"></div>
       <div id="ledgerEmptyState" class="ledger-empty" style="display:none;"></div>
     </div>
   </section>
@@ -1015,7 +1038,7 @@
     </div>
     <div class="exec-auto-info">
       <div>• 정렬순서: 제1남전도회 → 회장 → 총무 → 회계 순으로 자동 정렬</div>
-      <div>• 임기: 2년 (홀수년도 시작 · <span id="execAutoTermPreview"></span>)</div>
+      <div>• 임기: 2년 (홀수년도 시작 · 12월 차기 회기 자동 반영 · <span id="execAutoTermPreview">2027~2028년</span>)</div>
     </div>
     <div class="btn-row">
       <button class="btn btn-outline btn-flex" onclick="closeExecutiveModal()">취소</button>
@@ -1027,29 +1050,20 @@
 <!-- Message Compose Modal -->
 <div id="msgModal" class="modal-backdrop">
   <div class="modal-box" style="max-width:460px; max-height:90vh; overflow-y:auto;">
-    <h3>💬 메시지 남기기</h3>
+    <h3 id="msgModalTitle">💬 메시지 남기기</h3>
     <div class="field">
-      <label for="editMsgTargetSelect">받는 대상</label>
-      <select id="editMsgTargetSelect" onchange="onMessageTargetChange()">
-        <option value="임원진">임원진</option>
-        <option value="전체">전체</option>
-        <option value="제1남전도회">제1남전도회</option>
-        <option value="제2남전도회">제2남전도회</option>
-        <option value="__CUSTOM__">직접 입력</option>
+      <label for="editMsgTargetSelect">받는 임원 *</label>
+      <select id="editMsgTargetSelect">
+        <option value="">임원을 선택하세요</option>
       </select>
-      <input type="text" id="editMsgTargetCustom" style="display:none; margin-top:6px;" placeholder="받는 대상 이름 또는 부서를 입력하세요">
     </div>
-    <div class="field">
-      <label for="editMsgTitle">제목 *</label>
-      <input type="text" id="editMsgTitle" placeholder="메시지 제목을 입력하세요">
-    </div>
-    <div class="field">
+    <div class="field" style="margin-bottom:0;">
       <label for="editMsgContent">내용 *</label>
-      <textarea id="editMsgContent" placeholder="전달할 메시지나 건의사항을 입력하세요"></textarea>
+      <textarea id="editMsgContent" placeholder="전달할 메시지 내용을 입력하세요"></textarea>
     </div>
     <div class="btn-row">
-      <button class="btn btn-outline btn-flex" onclick="closeMessageModal()">취소</button>
-      <button class="btn btn-primary btn-flex" id="btnPostMsg" onclick="submitMessage()">보내기</button>
+      <button type="button" class="btn btn-outline btn-flex" onclick="closeMessageModal()">취소</button>
+      <button type="button" class="btn btn-primary btn-flex" id="btnPostMsg" onclick="submitMessage()">보내기</button>
     </div>
   </div>
 </div>
@@ -1060,6 +1074,7 @@
     <h3 id="ledgerModalTitle">📊 수입·지출 내역 추가</h3>
     <input type="hidden" id="editLedgerId">
     <input type="hidden" id="editLedgerCat">
+    <div id="ledgerModalError" class="login-err" style="text-align:left; margin-bottom:10px;"></div>
     <div class="field">
       <label>구분</label>
       <input type="text" id="editLedgerCatDisplay" readonly>
@@ -1070,7 +1085,7 @@
     </div>
     <div class="field">
       <label for="editLedgerContent">내용 *</label>
-      <input type="text" id="editLedgerContent" placeholder="예: 전년도 이월, 월회비 수입, 다과비 등">
+      <input type="text" id="editLedgerContent" placeholder="예: 월회비 수입, 다과비 등">
     </div>
     <div class="grid-2">
       <div class="field">
@@ -1087,8 +1102,8 @@
       <input type="text" id="editLedgerNote" placeholder="참고 사항 (선택)">
     </div>
     <div class="btn-row">
-      <button class="btn btn-outline btn-flex" onclick="closeLedgerModal()">취소</button>
-      <button class="btn btn-primary btn-flex" id="btnSaveLedgerItem" onclick="saveLedgerItem()">저장</button>
+      <button type="button" class="btn btn-outline btn-flex" onclick="closeLedgerModal()">취소</button>
+      <button type="button" class="btn btn-primary btn-flex" id="btnSaveLedgerItem" onclick="saveLedgerItem()">저장</button>
     </div>
   </div>
 </div>
@@ -1127,9 +1142,12 @@ const state = {
   ledgerYears: ['2027', '2026'],
   ledgerRows: [],
   ledgerSummary: null,
+  ledgerAutoCarryOver: null,
   ledgerTotalSheetRows: 0,
   ledgerCanEdit: { '총회비': false, '1남전도회': false, '2남전도회': false },
   ledgerLoaded: false,
+  pendingDeleteLedgerId: null,
+  ledgerReqSeq: 0,
   selectedDocId: null,
   pendingDeleteId: null,
   editingOriginalStatus: null,
@@ -1386,8 +1404,10 @@ function enterApp(user, auth, data) {
   state.messagesLoaded = false;
   state.ledgerRows = [];
   state.ledgerSummary = null;
+  state.ledgerAutoCarryOver = null;
   state.ledgerCanEdit = { '총회비': false, '1남전도회': false, '2남전도회': false };
   state.ledgerLoaded = false;
+  state.pendingDeleteLedgerId = null;
   updateUnreadBadge(0);
   switchExecSubTab('info', true);
   const newExecBtn = document.getElementById('btnNewExecutive');
@@ -1457,8 +1477,10 @@ function handleLogout() {
   state.messagesLoaded = false;
   state.ledgerRows = [];
   state.ledgerSummary = null;
+  state.ledgerAutoCarryOver = null;
   state.ledgerCanEdit = { '총회비': false, '1남전도회': false, '2남전도회': false };
   state.ledgerLoaded = false;
+  state.pendingDeleteLedgerId = null;
   updateUnreadBadge(0);
   const execM = document.getElementById('execModal');
   if (execM) execM.classList.remove('open');
@@ -2833,8 +2855,19 @@ function isExecutiveAdmin() {
 }
 
 function calcAutoExecutiveTerm(baseYear) {
-  const y = Number(baseYear) || new Date().getFullYear();
-  const startYear = (y % 2 === 0) ? (y - 1) : y;
+  if (baseYear !== undefined && baseYear !== null && baseYear !== '') {
+    const yExplicit = Number(baseYear);
+    if (!isNaN(yExplicit) && yExplicit > 0) {
+      const s = (yExplicit % 2 === 0) ? (yExplicit - 1) : yExplicit;
+      return `${s}~${s + 1}년`;
+    }
+  }
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth() + 1;
+  // 2년 임기(홀수년도 시작), 짝수년도 12월에는 차기 회기 임기를 자동 반영
+  let startYear = (y % 2 === 0 && m >= 12) ? (y + 1) : ((y % 2 === 0) ? (y - 1) : y);
+  if (startYear < 2027) startYear = 2027;
   return `${startYear}~${startYear + 1}년`;
 }
 
@@ -2923,8 +2956,13 @@ function renderExecutives() {
           </div>
           <span class="exec-term">임기 ${escapeHtml(ex.term || autoTerm)}</span>
         </div>
-        <div class="exec-name">${escapeHtml(ex.name)}</div>
-        ${ex.org ? `<div class="exec-org">${escapeHtml(ex.org)}</div>` : ''}
+        <div class="exec-main-row">
+          <div class="exec-main-info">
+            <div class="exec-name">${escapeHtml(ex.name)}</div>
+            ${ex.org ? `<div class="exec-org">${escapeHtml(ex.org)}</div>` : ''}
+          </div>
+          <button type="button" class="btn-exec-msg" onclick="openMessageModalForExecutive(${idx})">💬 메시지</button>
+        </div>
       </div>
       ${canAdmin ? `
         <div class="exec-admin-actions">
@@ -3246,10 +3284,12 @@ function renderMessages() {
     const isNewForMe = !m.isRead && m.author !== myName;
     const statusLabel = m.isRead ? '읽음' : (isNewForMe ? '새 메시지' : '미읽음');
     const statusClass = m.isRead ? 'read' : 'new';
+    const hasTitle = Boolean(String(m.title || '').trim());
+    const headingText = hasTitle ? m.title : `${m.target || '임원진'}님께 보낸 메시지`;
     return `
       <div class="msg-card ${isNewForMe ? 'unread' : ''}">
         <div class="msg-top">
-          <div class="msg-title">${escapeHtml(m.title)}</div>
+          <div class="msg-title">${escapeHtml(headingText)}</div>
           <span class="msg-status-tag ${statusClass}">${statusLabel}</span>
         </div>
         <div class="msg-meta">
@@ -3265,17 +3305,85 @@ function renderMessages() {
   }).join('');
 }
 
-function openMessageModal() {
+function getExecutiveMessageTargets() {
+  if (Array.isArray(state.executives) && state.executives.length > 0) {
+    return state.executives;
+  }
+  const derived = [];
+  (state.orgs || []).forEach(o => {
+    const orgName = String(o.name || '').trim();
+    if (!orgName) return;
+    if (o.president) derived.push({ role: '회장', name: o.president, org: orgName, isChief: Boolean(o.generalPresident && o.generalPresident === o.president) });
+    if (o.secretary) derived.push({ role: '총무', name: o.secretary, org: orgName, isChief: false });
+    if (o.treasurer) derived.push({ role: '회계', name: o.treasurer, org: orgName, isChief: false });
+  });
+  return sortExecutivesList(derived);
+}
+
+function populateMessageRecipientSelect(preselectedExec = null) {
   const sel = document.getElementById('editMsgTargetSelect');
-  const custom = document.getElementById('editMsgTargetCustom');
-  sel.value = '임원진';
-  custom.value = '';
-  custom.style.display = 'none';
-  document.getElementById('editMsgTitle').value = '';
+  if (!sel) return;
+  const targets = getExecutiveMessageTargets();
+  const seen = new Set();
+  const options = [];
+  targets.forEach(ex => {
+    const name = String(ex.name || '').trim();
+    if (!name) return;
+    const key = `${ex.org || ''}|${ex.role || ''}|${name}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const roleLabel = ex.isChief && ex.role === '회장' ? '총회장/회장' : (ex.role || '임원');
+    const label = `${ex.org ? ex.org + ' ' : ''}${roleLabel} · ${name}`;
+    options.push({ value: name, label });
+  });
+
+  if (preselectedExec && preselectedExec.name && !options.some(o => o.value === preselectedExec.name)) {
+    const label = `${preselectedExec.org ? preselectedExec.org + ' ' : ''}${preselectedExec.role ? preselectedExec.role + ' · ' : ''}${preselectedExec.name}`;
+    options.unshift({ value: preselectedExec.name, label });
+  }
+
+  if (options.length === 0) {
+    sel.innerHTML = '<option value="임원진">임원진</option>';
+    sel.value = '임원진';
+    return;
+  }
+
+  sel.innerHTML = options.map(o =>
+    `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`
+  ).join('');
+
+  if (preselectedExec && preselectedExec.name) {
+    sel.value = preselectedExec.name;
+  } else {
+    sel.selectedIndex = 0;
+  }
+}
+
+function openMessageModalForExecutive(idx) {
+  const exec = state.executives[idx];
+  if (!exec) return;
+  openMessageModal(exec);
+}
+
+async function openMessageModal(targetExec = null) {
+  if (!targetExec && !state.executivesLoaded && (!state.executives || state.executives.length === 0)) {
+    await loadExecutives();
+  }
+  populateMessageRecipientSelect(targetExec);
+  const titleEl = document.getElementById('msgModalTitle');
+  if (titleEl) {
+    titleEl.textContent = targetExec && targetExec.name
+      ? `💬 ${targetExec.name}님께 메시지 남기기`
+      : '💬 임원에게 메시지 남기기';
+  }
   document.getElementById('editMsgContent').value = '';
   document.getElementById('msgModal').classList.add('open');
   state.activeModal = 'msg';
   pushAppHistory(state.currentTab, state.selectedDocId, 'msg');
+  setTimeout(() => {
+    const contentEl = document.getElementById('editMsgContent');
+    if (contentEl) contentEl.focus();
+  }, 50);
 }
 
 function closeMessageModal(fromHistory = false) {
@@ -3287,27 +3395,17 @@ function closeMessageModal(fromHistory = false) {
   }
 }
 
-function onMessageTargetChange() {
-  const sel = document.getElementById('editMsgTargetSelect');
-  const custom = document.getElementById('editMsgTargetCustom');
-  const isCustom = sel.value === '__CUSTOM__';
-  custom.style.display = isCustom ? 'block' : 'none';
-  if (isCustom) custom.focus();
-}
-
 async function submitMessage() {
   const sel = document.getElementById('editMsgTargetSelect');
-  const custom = document.getElementById('editMsgTargetCustom');
-  const target = sel.value === '__CUSTOM__' ? custom.value.trim() : sel.value;
-  const title = document.getElementById('editMsgTitle').value.trim();
+  const target = sel ? sel.value.trim() : '';
   const content = document.getElementById('editMsgContent').value.trim();
 
-  if (sel.value === '__CUSTOM__' && !target) {
-    showToast('받는 대상을 입력해 주세요.');
+  if (!target) {
+    showToast('받는 임원을 선택해 주세요.');
     return;
   }
-  if (!title || !content) {
-    showToast('제목과 내용을 모두 입력해 주세요.');
+  if (!content) {
+    showToast('메시지 내용을 입력해 주세요.');
     return;
   }
 
@@ -3318,8 +3416,8 @@ async function submitMessage() {
     const res = await apiPost({
       action: 'postMessage',
       auth: state.auth,
-      target: target || '임원진',
-      title,
+      target,
+      title: '',
       content
     });
     if (!res.ok) {
@@ -3327,8 +3425,8 @@ async function submitMessage() {
       return;
     }
     closeMessageModal();
-    showToast('메시지가 등록되었습니다.');
-    await loadMessages();
+    showToast(`${target}님께 메시지를 남겼습니다.`);
+    await loadMessages(state.execSubTab !== 'messages');
   } catch (err) {
     showToast('메시지 등록 오류: ' + err.message);
   } finally {
@@ -3384,9 +3482,10 @@ async function shareMessageToKakao(idx) {
   const appUrl = window.location.origin + window.location.pathname;
   const rawContent = String(m.content || '').trim();
   const summary = rawContent.length > 120 ? rawContent.slice(0, 120) + '...' : rawContent;
+  const cleanTitle = String(m.title || '').trim();
   const shareText =
     `[주영광교회 남전도회 전자결재 메시지]\n` +
-    `제목: ${m.title}\n` +
+    (cleanTitle ? `제목: ${cleanTitle}\n` : '') +
     `대상: ${m.target || '전체'} | 작성: ${m.author}\n` +
     `내용: ${summary}\n\n` +
     `바로가기: ${appUrl}`;
@@ -3394,7 +3493,7 @@ async function shareMessageToKakao(idx) {
   if (navigator.share) {
     try {
       await navigator.share({
-        title: `[남전도회] ${m.title}`,
+        title: cleanTitle ? `[남전도회] ${cleanTitle}` : `[남전도회] ${m.target || '임원진'}님께 메시지`,
         text: shareText,
         url: appUrl
       });
@@ -3414,6 +3513,50 @@ async function shareMessageToKakao(idx) {
 }
 
 // ===== TAB 5: 수입지출현황 =====
+function normalizeLedgerCategory(cat) {
+  const s = String(cat || '').replace(/\s+/g, '');
+  if (s === '총회비' || s === '총남전도회회비' || s === '총남전도회' || s === '26년총회비') return '총회비';
+  if (s === '1남전도회' || s === '제1남전도회' || s === '1남') return '1남전도회';
+  if (s === '2남전도회' || s === '제2남전도회' || s === '2남') return '2남전도회';
+  return '';
+}
+
+function canEditLedgerCategory(cat) {
+  const norm = normalizeLedgerCategory(cat || state.ledgerCategory);
+  return Boolean(norm && state.ledgerCanEdit && state.ledgerCanEdit[norm]);
+}
+
+function getDefaultDateForLedgerYear(yearStr) {
+  const y = String(yearStr || '').trim();
+  const today = todayIso();
+  if (!y || today.startsWith(y + '-')) return today;
+  return `${y}-01-01`;
+}
+
+function showLedgerActionError(msg) {
+  const el = document.getElementById('ledgerActionError');
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+  } else {
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+}
+
+function showLedgerModalError(msg) {
+  const el = document.getElementById('ledgerModalError');
+  if (!el) return;
+  if (!msg) {
+    el.style.display = 'none';
+    el.textContent = '';
+  } else {
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+}
+
 function populateLedgerYearSelect() {
   const sel = document.getElementById('ledgerYear');
   if (!sel) return;
@@ -3425,11 +3568,15 @@ function populateLedgerYearSelect() {
 }
 
 function setLedgerCategory(cat) {
-  if (!['총회비', '1남전도회', '2남전도회'].includes(cat)) return;
-  state.ledgerCategory = cat;
+  const norm = normalizeLedgerCategory(cat);
+  if (!norm) return;
+  state.ledgerCategory = norm;
+  state.pendingDeleteLedgerId = null;
+  showLedgerActionError('');
   document.querySelectorAll('[data-ledger-cat]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.ledgerCat === cat);
+    btn.classList.toggle('active', btn.dataset.ledgerCat === norm);
   });
+  updateLedgerEditControls();
   loadIncomeExpense(false);
 }
 
@@ -3437,51 +3584,13 @@ function onLedgerYearChange() {
   const sel = document.getElementById('ledgerYear');
   if (!sel) return;
   state.ledgerYear = sel.value;
+  state.pendingDeleteLedgerId = null;
+  showLedgerActionError('');
   loadIncomeExpense(false);
 }
 
-async function loadIncomeExpense(showMsg = false) {
-  if (!state.auth) return;
-  populateLedgerYearSelect();
-  const tbody = document.getElementById('ledgerTbody');
-  const emptyEl = document.getElementById('ledgerEmptyState');
-  const wrap = document.getElementById('ledgerTableWrap');
-  if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">수입·지출 내역을 불러오는 중...</td></tr>';
-  if (wrap) wrap.style.display = 'block';
-  if (emptyEl) emptyEl.style.display = 'none';
-
-  try {
-    const res = await apiPost({
-      action: 'getIncomeExpense',
-      auth: state.auth,
-      category: state.ledgerCategory,
-      year: state.ledgerYear,
-      autoSelectYear: !state.ledgerLoaded
-    });
-    if (!res.ok) {
-      if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(res.error || '수입·지출 내역을 불러오지 못했습니다.')}</td></tr>`;
-      return;
-    }
-    if (res.year) state.ledgerYear = String(res.year);
-    state.ledgerRows = Array.isArray(res.rows) ? res.rows : [];
-    state.ledgerSummary = res.summary || { carryOver: 0, currentYearIncome: 0, totalExpense: 0, currentBalance: 0, count: 0 };
-    state.ledgerTotalSheetRows = typeof res.totalSheetRows === 'number' ? res.totalSheetRows : state.ledgerRows.length;
-    state.ledgerCanEdit = res.canEdit || { '총회비': false, '1남전도회': false, '2남전도회': false };
-    if (Array.isArray(res.years) && res.years.length) state.ledgerYears = res.years;
-    state.ledgerLoaded = true;
-    populateLedgerYearSelect();
-    renderIncomeExpense();
-    if (showMsg) showToast(`${state.ledgerYear}년 ${state.ledgerCategory} 내역을 불러왔습니다.`);
-  } catch (err) {
-    if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">불러오기 오류: ${escapeHtml(err.message)}</td></tr>`;
-  }
-}
-
-function renderIncomeExpense() {
-  const cat = state.ledgerCategory;
-  const editable = Boolean(state.ledgerCanEdit && state.ledgerCanEdit[cat]);
-  const summary = state.ledgerSummary || { carryOver: 0, currentYearIncome: 0, totalExpense: 0, currentBalance: 0 };
-
+function updateLedgerEditControls() {
+  const editable = canEditLedgerCategory(state.ledgerCategory);
   const badge = document.getElementById('ledgerModeBadge');
   if (badge) {
     badge.className = editable ? 'mode-badge edit' : 'mode-badge readonly';
@@ -3491,6 +3600,85 @@ function renderIncomeExpense() {
   if (addBtn) addBtn.style.display = editable ? 'inline-flex' : 'none';
   const actTh = document.getElementById('ledgerActionTh');
   if (actTh) actTh.style.display = editable ? 'table-cell' : 'none';
+  const editHint = document.getElementById('ledgerEditHint');
+  if (editHint) editHint.style.display = editable ? 'block' : 'none';
+  return editable;
+}
+
+async function loadIncomeExpense(showMsg = false) {
+  if (!state.auth) return;
+  populateLedgerYearSelect();
+  const reqSeq = ++state.ledgerReqSeq;
+  state.pendingDeleteLedgerId = null;
+  showLedgerActionError('');
+
+  const tbody = document.getElementById('ledgerTbody');
+  const emptyEl = document.getElementById('ledgerEmptyState');
+  const emptySubEl = document.getElementById('ledgerEmptySubNote');
+  const wrap = document.getElementById('ledgerTableWrap');
+  if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">수입·지출 내역을 불러오는 중...</td></tr>';
+  if (wrap) wrap.style.display = 'block';
+  if (emptyEl) emptyEl.style.display = 'none';
+  if (emptySubEl) emptySubEl.style.display = 'none';
+
+  try {
+    const res = await apiPost({
+      action: 'getIncomeExpense',
+      auth: state.auth,
+      category: state.ledgerCategory,
+      year: state.ledgerYear,
+      autoSelectYear: !state.ledgerLoaded
+    });
+    if (reqSeq !== state.ledgerReqSeq) return;
+    if (!res.ok) {
+      const errMsg = res.error || '수입·지출 내역을 불러오지 못했습니다.';
+      showLedgerActionError(errMsg);
+      if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(errMsg)}</td></tr>`;
+      return;
+    }
+    if (res.category) state.ledgerCategory = normalizeLedgerCategory(res.category) || state.ledgerCategory;
+    if (res.year) state.ledgerYear = String(res.year);
+    state.ledgerRows = Array.isArray(res.rows) ? res.rows : [];
+    state.ledgerSummary = res.summary || { carryOver: 0, currentYearIncome: 0, totalExpense: 0, currentBalance: 0, count: 0 };
+    state.ledgerAutoCarryOver = res.autoCarryOver || null;
+    state.ledgerTotalSheetRows = typeof res.totalSheetRows === 'number' ? res.totalSheetRows : state.ledgerRows.length;
+    const rawCanEdit = res.canEdit || {};
+    state.ledgerCanEdit = {
+      '총회비': Boolean(rawCanEdit['총회비']),
+      '1남전도회': Boolean(rawCanEdit['1남전도회'] || rawCanEdit['제1남전도회']),
+      '2남전도회': Boolean(rawCanEdit['2남전도회'] || rawCanEdit['제2남전도회'])
+    };
+    if (Array.isArray(res.years) && res.years.length) state.ledgerYears = res.years;
+    state.ledgerLoaded = true;
+    populateLedgerYearSelect();
+    renderIncomeExpense();
+    if (showMsg) showToast(`${state.ledgerYear}년 ${state.ledgerCategory} 내역을 불러왔습니다.`);
+  } catch (err) {
+    if (reqSeq !== state.ledgerReqSeq) return;
+    const errMsg = '불러오기 오류: ' + err.message;
+    showLedgerActionError(errMsg);
+    if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(errMsg)}</td></tr>`;
+  }
+}
+
+function renderIncomeExpense() {
+  const cat = normalizeLedgerCategory(state.ledgerCategory) || '총회비';
+  const editable = updateLedgerEditControls();
+  const summary = state.ledgerSummary || { carryOver: 0, currentYearIncome: 0, totalExpense: 0, currentBalance: 0 };
+
+  const carryNoticeEl = document.getElementById('ledgerCarryNotice');
+  if (carryNoticeEl) {
+    const noticeText = state.ledgerAutoCarryOver && state.ledgerAutoCarryOver.notice
+      ? state.ledgerAutoCarryOver.notice
+      : '';
+    if (noticeText) {
+      carryNoticeEl.textContent = '⚠️ ' + noticeText;
+      carryNoticeEl.style.display = 'block';
+    } else {
+      carryNoticeEl.style.display = 'none';
+      carryNoticeEl.textContent = '';
+    }
+  }
 
   document.getElementById('ledgerSumCarry').textContent = fmtMoney(summary.carryOver);
   document.getElementById('ledgerSumIncome').textContent = fmtMoney(summary.currentYearIncome);
@@ -3500,9 +3688,11 @@ function renderIncomeExpense() {
   const tbody = document.getElementById('ledgerTbody');
   const wrap = document.getElementById('ledgerTableWrap');
   const emptyEl = document.getElementById('ledgerEmptyState');
+  const emptySubEl = document.getElementById('ledgerEmptySubNote');
 
   if (!state.ledgerRows.length) {
     if (wrap) wrap.style.display = 'none';
+    if (emptySubEl) emptySubEl.style.display = 'none';
     if (emptyEl) {
       const sheetEmptyHint = state.ledgerTotalSheetRows === 0
         ? '<div class="hint-text" style="margin-bottom:10px;">※ <strong>수입지출_내역</strong> 시트가 아직 비어 있습니다. 시트 상단 메뉴에서 2026 초기 시드를 1회 등록하거나 내역을 추가해 주세요.</div>'
@@ -3520,35 +3710,83 @@ function renderIncomeExpense() {
   if (wrap) wrap.style.display = 'block';
   if (emptyEl) emptyEl.style.display = 'none';
 
-  tbody.innerHTML = state.ledgerRows.map((row, idx) => `
-    <tr class="${row.isCarryOver ? 'is-carry' : ''}">
-      <td class="col-date">${escapeHtml(row.date || '-')}</td>
-      <td class="col-desc">${escapeHtml(row.content)}</td>
-      <td class="col-num col-inc">${row.income ? fmtMoney(row.income) : '-'}</td>
-      <td class="col-num col-exp">${row.expense ? fmtMoney(row.expense) : '-'}</td>
-      <td class="col-num col-bal">${fmtMoney(row.balance)}</td>
-      <td class="col-note">${escapeHtml(row.note || '')}</td>
-      ${editable ? `
-        <td class="col-act">
-          <button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:0.76rem;" onclick="editLedgerItemByIndex(${idx})">수정</button>
-          <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px; font-size:0.76rem;" onclick="deleteLedgerItemByIndex(${idx})">삭제</button>
-        </td>
-      ` : ''}
-    </tr>
-  `).join('');
+  tbody.innerHTML = state.ledgerRows.map((row, idx) => {
+    const isAuto = Boolean(row.isAutoCarryOver || row.readOnly);
+    const rowCls = isAuto ? 'is-carry is-auto-carry' : (row.isCarryOver ? 'is-carry' : '');
+    const incomeCell = isAuto
+      ? (row.expense ? '-' : fmtMoney(row.income))
+      : (row.income ? fmtMoney(row.income) : '-');
+    const expenseCell = row.expense ? fmtMoney(row.expense) : '-';
+    const isConfirmingDel = !isAuto && state.pendingDeleteLedgerId && state.pendingDeleteLedgerId === row.id;
+
+    let actionTd = '';
+    if (editable) {
+      if (isAuto) {
+        actionTd = `<td class="col-act"><span class="hint-text" style="font-size:0.74rem;">자동계산</span></td>`;
+      } else if (isConfirmingDel) {
+        actionTd = `
+          <td class="col-act">
+            <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px; font-size:0.75rem;" onclick="confirmDeleteLedgerItem(${idx})">삭제 확인</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:0.75rem;" onclick="cancelDeleteLedgerItem()">취소</button>
+          </td>
+        `;
+      } else {
+        actionTd = `
+          <td class="col-act">
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:0.76rem;" onclick="editLedgerItemByIndex(${idx})">수정</button>
+            <button type="button" class="btn btn-danger btn-sm" style="padding:4px 8px; font-size:0.76rem;" onclick="requestDeleteLedgerItem(${idx})">삭제</button>
+          </td>
+        `;
+      }
+    }
+
+    return `
+      <tr class="${rowCls}">
+        <td class="col-date">${escapeHtml(row.date || '-')}</td>
+        <td class="col-desc">${escapeHtml(row.content)}${isAuto ? '<span class="ledger-auto-tag">읽기전용</span>' : ''}</td>
+        <td class="col-num col-inc">${incomeCell}</td>
+        <td class="col-num col-exp">${expenseCell}</td>
+        <td class="col-num col-bal">${fmtMoney(row.balance)}</td>
+        <td class="col-note">${escapeHtml(row.note || '')}</td>
+        ${actionTd}
+      </tr>
+    `;
+  }).join('');
+
+  const realRowsCount = state.ledgerRows.filter(r => !r.isAutoCarryOver && !r.readOnly).length;
+  if (emptySubEl) {
+    if (realRowsCount === 0) {
+      emptySubEl.innerHTML = `
+        <span>${escapeHtml(state.ledgerYear)}년 <strong>${escapeHtml(cat)}</strong> 신규 수입·지출 내역이 아직 없습니다.</span>
+        ${editable ? ` <button type="button" class="btn btn-primary btn-sm" style="margin-left:6px; padding:4px 10px;" onclick="openLedgerModal()">+ 내역 추가</button>` : ''}
+      `;
+      emptySubEl.style.display = 'block';
+    } else {
+      emptySubEl.style.display = 'none';
+      emptySubEl.innerHTML = '';
+    }
+  }
 }
 
 function openLedgerModal(item = null) {
-  const cat = item ? item.category : state.ledgerCategory;
-  if (!state.ledgerCanEdit || !state.ledgerCanEdit[cat]) {
-    showToast(`${cat} 수입·지출 내역 편집 권한이 없습니다.`);
+  if (item && (item.isAutoCarryOver || item.readOnly)) {
+    showToast('전년도 자동 이월 기준 행은 읽기 전용이며 수정할 수 없습니다.');
     return;
   }
+  const cat = normalizeLedgerCategory(item ? item.category : state.ledgerCategory) || state.ledgerCategory;
+  if (!canEditLedgerCategory(cat)) {
+    const msg = `${cat} 수입·지출 내역 편집 권한이 없습니다.`;
+    showLedgerActionError(msg);
+    showToast(msg, 3600);
+    return;
+  }
+  showLedgerModalError('');
+  showLedgerActionError('');
   document.getElementById('ledgerModalTitle').textContent = item ? '📊 수입·지출 내역 수정' : '📊 수입·지출 내역 추가';
   document.getElementById('editLedgerId').value = item ? (item.id || '') : '';
   document.getElementById('editLedgerCat').value = cat;
   document.getElementById('editLedgerCatDisplay').value = cat;
-  document.getElementById('editLedgerDate').value = item ? (item.date || todayIso()) : `${state.ledgerYear}-${todayIso().slice(5)}`;
+  document.getElementById('editLedgerDate').value = item ? toInputDate(item.date) : getDefaultDateForLedgerYear(state.ledgerYear);
   document.getElementById('editLedgerContent').value = item ? (item.content || '') : '';
   document.getElementById('editLedgerIncome').value = item && item.income ? item.income : '';
   document.getElementById('editLedgerExpense').value = item && item.expense ? item.expense : '';
@@ -3559,6 +3797,7 @@ function openLedgerModal(item = null) {
 }
 
 function closeLedgerModal(fromHistory = false) {
+  showLedgerModalError('');
   document.getElementById('ledgerModal').classList.remove('open');
   state.activeModal = null;
   const curState = safeGetHistoryState();
@@ -3574,23 +3813,43 @@ function editLedgerItemByIndex(idx) {
 
 async function saveLedgerItem() {
   const id = document.getElementById('editLedgerId').value.trim();
-  const category = document.getElementById('editLedgerCat').value.trim() || state.ledgerCategory;
+  const category = normalizeLedgerCategory(document.getElementById('editLedgerCat').value.trim() || state.ledgerCategory);
   const date = document.getElementById('editLedgerDate').value.trim();
   const content = document.getElementById('editLedgerContent').value.trim();
   const income = Number(document.getElementById('editLedgerIncome').value) || 0;
   const expense = Number(document.getElementById('editLedgerExpense').value) || 0;
   const note = document.getElementById('editLedgerNote').value.trim();
 
+  showLedgerModalError('');
+
+  if (!category) {
+    const msg = '유효하지 않은 구분입니다. (총회비, 1남전도회, 2남전도회)';
+    showLedgerModalError(msg);
+    showToast(msg, 3600);
+    return;
+  }
+  if (!canEditLedgerCategory(category)) {
+    const msg = `${category} 수입·지출 내역 편집 권한이 없습니다.`;
+    showLedgerModalError(msg);
+    showToast(msg, 3600);
+    return;
+  }
   if (!date || !content) {
-    showToast('일자와 내용을 모두 입력해 주세요.');
+    const msg = '일자와 내용을 모두 입력해 주세요.';
+    showLedgerModalError(msg);
+    showToast(msg, 3200);
     return;
   }
   if (income < 0 || expense < 0) {
-    showToast('금액은 0 이상이어야 합니다.');
+    const msg = '금액은 0 이상이어야 합니다.';
+    showLedgerModalError(msg);
+    showToast(msg, 3200);
     return;
   }
   if (income === 0 && expense === 0) {
-    showToast('수입 또는 지출 금액을 입력해 주세요.');
+    const msg = '수입 또는 지출 금액을 입력해 주세요.';
+    showLedgerModalError(msg);
+    showToast(msg, 3200);
     return;
   }
 
@@ -3604,7 +3863,9 @@ async function saveLedgerItem() {
       item: { id, category, year: date.slice(0, 4), date, content, income, expense, note }
     });
     if (!res.ok) {
-      showToast(res.error || '저장에 실패했습니다.');
+      const errMsg = res.error || '저장에 실패했습니다.';
+      showLedgerModalError(errMsg);
+      showToast(errMsg, 4200);
       return;
     }
     closeLedgerModal();
@@ -3612,29 +3873,57 @@ async function saveLedgerItem() {
     showToast(id ? '내역이 수정되었습니다.' : '내역이 등록되었습니다.');
     await loadIncomeExpense(false);
   } catch (err) {
-    showToast('저장 오류: ' + err.message);
+    const errMsg = '저장 오류: ' + err.message;
+    showLedgerModalError(errMsg);
+    showToast(errMsg, 4200);
   } finally {
     btn.disabled = false;
     btn.textContent = '저장';
   }
 }
 
-async function deleteLedgerItemByIndex(idx) {
+function requestDeleteLedgerItem(idx) {
   const item = state.ledgerRows[idx];
-  if (!item) return;
-  if (!confirm(`[${item.date}] ${item.content} 내역을 삭제하시겠습니까?`)) return;
+  if (!item || item.isAutoCarryOver || item.readOnly) return;
+  if (!canEditLedgerCategory(item.category || state.ledgerCategory)) {
+    const msg = `${state.ledgerCategory} 수입·지출 내역 삭제 권한이 없습니다.`;
+    showLedgerActionError(msg);
+    showToast(msg, 3600);
+    return;
+  }
+  state.pendingDeleteLedgerId = item.id;
+  renderIncomeExpense();
+}
 
+function cancelDeleteLedgerItem() {
+  state.pendingDeleteLedgerId = null;
+  renderIncomeExpense();
+}
+
+async function confirmDeleteLedgerItem(idx) {
+  const item = state.ledgerRows[idx];
+  if (!item || item.isAutoCarryOver || item.readOnly) return;
+  showLedgerActionError('');
   try {
     const res = await apiPost({ action: 'deleteIncomeExpense', auth: state.auth, id: item.id });
     if (!res.ok) {
-      showToast(res.error || '삭제에 실패했습니다.');
+      const errMsg = res.error || '삭제에 실패했습니다.';
+      showLedgerActionError(errMsg);
+      showToast(errMsg, 4200);
       return;
     }
+    state.pendingDeleteLedgerId = null;
     showToast('내역이 삭제되었습니다.');
     await loadIncomeExpense(false);
   } catch (err) {
-    showToast('삭제 오류: ' + err.message);
+    const errMsg = '삭제 오류: ' + err.message;
+    showLedgerActionError(errMsg);
+    showToast(errMsg, 4200);
   }
+}
+
+function deleteLedgerItemByIndex(idx) {
+  requestDeleteLedgerItem(idx);
 }
 
 // ===== 초기화 =====
