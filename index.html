@@ -419,6 +419,26 @@
     font-weight: 700; cursor: pointer;
   }
 
+  /* Master Directory Sync Banner */
+  .dir-sync-banner {
+    font-size: 0.8rem; font-weight: 600; border-radius: 9px;
+    padding: 8px 11px; margin-bottom: 10px; line-height: 1.4;
+  }
+  .dir-sync-banner.portal {
+    background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+  }
+  .dir-sync-banner.fallback {
+    background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+  }
+  .inactive-tag {
+    display: inline-block; margin-left: 5px; font-size: 0.68rem; font-weight: 700;
+    padding: 1px 6px; border-radius: 999px; background: #f1f5f9; color: #64748b;
+    border: 1px solid #cbd5e1; vertical-align: middle;
+  }
+  .dues-table tr.is-inactive-history td {
+    background: #f8fafc; color: #64748b;
+  }
+
   /* Modal */
   .modal-backdrop {
     position: fixed; inset: 0; z-index: 950;
@@ -644,8 +664,13 @@
     <div class="card">
       <div class="card-title">
         <span>💳 남전도회 회비 납부 현황</span>
-        <span id="duesModeBadge" class="mode-badge readonly">🔒 열람 전용</span>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="refreshMasterDirectory(true)">🔄 원본 주소록 동기화</button>
+          <span id="duesModeBadge" class="mode-badge readonly">🔒 열람 전용</span>
+        </div>
       </div>
+
+      <div id="duesSyncBanner" class="dir-sync-banner" style="display:none;"></div>
 
       <div class="dues-controls">
         <div class="dues-controls-left">
@@ -780,6 +805,11 @@
     <input type="hidden" id="editExecOrigRole">
     <input type="hidden" id="editExecOrigName">
     <input type="hidden" id="editExecOrigOrg">
+    <div id="execSyncNotice" class="dir-sync-banner" style="display:none;"></div>
+    <div class="field">
+      <label for="editExecMemberSelect">원본 주소록에서 회원 선택 (활성 회원)</label>
+      <select id="editExecMemberSelect" onchange="onExecMemberSelectChange()"></select>
+    </div>
     <div class="field">
       <label for="editExecRole">직책 *</label>
       <input type="text" id="editExecRole" placeholder="예: 회장, 총무, 회계">
@@ -862,6 +892,7 @@ const state = {
   user: null,       // { name, orgName, roles, label }
   orgs: [],
   members: [],
+  directorySync: null,
   reports: [],
   dues: {},
   executives: [],
@@ -1099,6 +1130,7 @@ function enterApp(user, auth, data) {
   state.auth = auth;
   state.orgs = Array.isArray(data.orgs) ? data.orgs : [];
   state.members = Array.isArray(data.members) ? data.members : [];
+  state.directorySync = data.directorySync || null;
   state.reports = Array.isArray(data.reports) ? data.reports : [];
   state.dues = data.dues || {};
 
@@ -1221,6 +1253,7 @@ async function syncFromServer(showMsg = false, options = {}) {
     }
     state.orgs = Array.isArray(res.orgs) ? res.orgs : [];
     state.members = Array.isArray(res.members) ? res.members : [];
+    if (res.directorySync) state.directorySync = res.directorySync;
     state.reports = Array.isArray(res.reports) ? res.reports : [];
     state.dues = res.dues || {};
 
@@ -1381,19 +1414,93 @@ function populateOrgSelects() {
   duesOrg.value = orgNames.includes(prevDuesOrg) ? prevDuesOrg : userOrg;
 }
 
-function getSortedOrgMembers(orgName) {
+function getSortedOrgMembers(orgName, includeInactive = false) {
   return state.members
-    .filter(m => m.orgName === orgName)
+    .filter(m => m.orgName === orgName && (includeInactive || !m.inactive))
     .map(m => ({
       ...m,
-      fullName: `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim()
+      fullName: m.fullName || `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim()
     }))
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
+}
+
+function resolveDuesFullName(year, orgName, member) {
+  const fullName = member.fullName || `${member.name || ''}${member.role ? ' ' + member.role : ''}`.trim();
+  const exactKey = `${year}|${orgName}|${fullName}`;
+  if (Object.prototype.hasOwnProperty.call(state.dues, exactKey)) {
+    return fullName;
+  }
+  const baseName = String(member.name || '').trim();
+  if (baseName) {
+    const prefix = `${year}|${orgName}|`;
+    const keys = Object.keys(state.dues);
+    for (let i = 0; i < keys.length; i++) {
+      if (!keys[i].startsWith(prefix)) continue;
+      const candidateFull = keys[i].slice(prefix.length);
+      const candidateBase = candidateFull.split(' ')[0].trim();
+      if (candidateBase === baseName) {
+        return candidateFull;
+      }
+    }
+  }
+  return fullName;
 }
 
 function getDuesPaidMonths(year, orgName, fullName) {
   const key = `${year}|${orgName}|${fullName}`;
   return Array.isArray(state.dues[key]) ? state.dues[key] : [];
+}
+
+function renderDirectorySyncBanners() {
+  const info = state.directorySync;
+  const targets = [
+    document.getElementById('duesSyncBanner'),
+    document.getElementById('execSyncNotice')
+  ];
+  targets.forEach(el => {
+    if (!el) return;
+    if (!info || !info.notice) {
+      el.style.display = 'none';
+      return;
+    }
+    const isPortal = info.source === 'portal' && info.connected;
+    el.className = 'dir-sync-banner ' + (isPortal ? 'portal' : 'fallback');
+    const summary = isPortal
+      ? `🔗 원본 주소록 연동됨 (활성 ${info.activeCount ?? 0}명${info.inactiveCount ? ` · 비활성 ${info.inactiveCount}명 제외` : ''})`
+      : `ℹ️ ${info.notice}`;
+    el.textContent = summary;
+    el.style.display = 'block';
+  });
+}
+
+async function refreshMasterDirectory(showMsg = false) {
+  if (!state.auth) return false;
+  try {
+    const res = await apiPost({ action: 'getMasterDirectory', auth: state.auth });
+    if (!res.ok) {
+      if (showMsg) showToast(res.error || '원본 주소록을 불러오지 못했습니다.');
+      return false;
+    }
+    if (Array.isArray(res.members)) state.members = res.members;
+    if (res.directorySync) state.directorySync = res.directorySync;
+    renderDirectorySyncBanners();
+    renderMemberChips();
+    renderDuesTable();
+    if (document.getElementById('execModal').classList.contains('open')) {
+      populateExecMemberSelect();
+    }
+    if (showMsg) {
+      showToast(
+        state.directorySync && state.directorySync.connected
+          ? '원본 주소록과 동기화되었습니다.'
+          : (state.directorySync && state.directorySync.notice ? state.directorySync.notice : '회원 목록을 새로고침했습니다.')
+      );
+    }
+    return true;
+  } catch (err) {
+    if (showMsg) showToast('주소록 동기화 오류: ' + err.message);
+    return false;
+  }
 }
 
 function isRegularMember(orgName, fullName, baseYear) {
@@ -2235,19 +2342,58 @@ function renderDuesTable() {
     badge.textContent = '🔒 열람 전용';
   }
 
-  const allMembers = getSortedOrgMembers(orgName);
+  renderDirectorySyncBanners();
+
+  const allOrgMembers = getSortedOrgMembers(orgName, true);
   let regularCount = 0;
   let associateCount = 0;
+  let inactiveHistoryCount = 0;
   let totalPaidMonths = 0;
 
   const visibleMembers = [];
-  allMembers.forEach(m => {
-    const regular = isRegularMember(orgName, m.fullName, year);
+  const matchedDuesKeys = new Set();
+
+  // 1) 활성 회원 (신규 납부 대상)
+  allOrgMembers.filter(m => !m.inactive).forEach(m => {
+    const duesFullName = resolveDuesFullName(year, orgName, m);
+    matchedDuesKeys.add(`${year}|${orgName}|${duesFullName}`);
+    const regular = isRegularMember(orgName, duesFullName, year);
     if (regular) regularCount++;
     else associateCount++;
     if (!hideAssociates || regular) {
-      visibleMembers.push({ ...m, regular });
+      visibleMembers.push({ ...m, duesFullName, regular, isHistoryOnly: false });
     }
+  });
+
+  // 2) 비활성(휴면/전출) 회원 중 해당 연도 납부 기록이 있는 경우에만 과거 조회용으로 보존 표시
+  allOrgMembers.filter(m => m.inactive).forEach(m => {
+    const duesFullName = resolveDuesFullName(year, orgName, m);
+    const paidList = getDuesPaidMonths(year, orgName, duesFullName);
+    if (paidList.length > 0) {
+      matchedDuesKeys.add(`${year}|${orgName}|${duesFullName}`);
+      inactiveHistoryCount++;
+      visibleMembers.push({ ...m, duesFullName, regular: true, isHistoryOnly: true });
+    }
+  });
+
+  // 3) 원본 주소록에 없더라도 기존 회비_납부 시트에 납부 기록이 남아 있는 과거 행 보존 표시
+  const duesPrefix = `${year}|${orgName}|`;
+  Object.keys(state.dues).forEach(k => {
+    if (!k.startsWith(duesPrefix) || matchedDuesKeys.has(k)) return;
+    const paidList = Array.isArray(state.dues[k]) ? state.dues[k] : [];
+    if (paidList.length === 0) return;
+    const histFullName = k.slice(duesPrefix.length);
+    inactiveHistoryCount++;
+    visibleMembers.push({
+      orgName,
+      name: histFullName,
+      fullName: histFullName,
+      duesFullName: histFullName,
+      regular: true,
+      inactive: true,
+      statusLabel: '과거기록',
+      isHistoryOnly: true
+    });
   });
 
   const tbody = document.getElementById('duesTbody');
@@ -2255,20 +2401,29 @@ function renderDuesTable() {
     tbody.innerHTML = '<tr><td colspan="15" style="padding:24px; color:#64748b;">표시할 회원이 없습니다.</td></tr>';
   } else {
     tbody.innerHTML = visibleMembers.map(m => {
-      const paidList = getDuesPaidMonths(year, orgName, m.fullName);
+      const targetFull = m.duesFullName || m.fullName;
+      const paidList = getDuesPaidMonths(year, orgName, targetFull);
       totalPaidMonths += paidList.length;
+      const rowEditable = editable && !m.isHistoryOnly;
       const cells = [];
       for (let month = 1; month <= 12; month++) {
         const isPaid = paidList.includes(month);
-        const cls = `dues-cell ${isPaid ? 'paid' : 'unpaid'} ${editable ? 'editable' : 'locked'}`;
-        const handler = editable
-          ? `onclick="toggleDuesCell('${escapeHtml(orgName)}','${escapeHtml(m.fullName)}',${month})"`
-          : `onclick="showToast('회비 납부 내역은 해당 기관 회계만 수정할 수 있습니다.')"`;
+        const cls = `dues-cell ${isPaid ? 'paid' : 'unpaid'} ${rowEditable ? 'editable' : 'locked'}`;
+        const handler = rowEditable
+          ? `onclick="toggleDuesCell('${escapeHtml(orgName)}','${escapeHtml(targetFull)}',${month})"`
+          : (m.isHistoryOnly
+            ? `onclick="showToast('비활성·과거 납부 기록은 보존을 위해 열람 전용입니다.')"`
+            : `onclick="showToast('회비 납부 내역은 해당 기관 회계만 수정할 수 있습니다.')"`
+          );
         cells.push(`<td class="${cls}" ${handler}>${isPaid ? '●' : '·'}</td>`);
       }
+      const rowCls = m.isHistoryOnly ? 'is-inactive-history' : (m.regular ? '' : 'is-associate');
+      const statusBadge = m.isHistoryOnly
+        ? `<span class="inactive-tag">${escapeHtml(m.statusLabel || '비활성')}·보존</span>`
+        : '';
       return `
-        <tr class="${m.regular ? '' : 'is-associate'}">
-          <td class="name-col">${escapeHtml(m.fullName)}</td>
+        <tr class="${rowCls}">
+          <td class="name-col">${escapeHtml(m.fullName)}${statusBadge}</td>
           ${cells.join('')}
           <td style="font-weight:700;">${paidList.length}</td>
           <td style="font-weight:700; white-space:nowrap;">${fmtMoney(paidList.length * MONTHLY_DUES_AMOUNT)}</td>
@@ -2281,6 +2436,7 @@ function renderDuesTable() {
     <span><strong>${escapeHtml(year)}년 ${escapeHtml(orgName)}</strong></span>
     <span>정회원: <strong>${regularCount}명</strong></span>
     <span>준회원: <strong>${associateCount}명</strong>${hideAssociates ? ' (숨김)' : ''}</span>
+    ${inactiveHistoryCount > 0 ? `<span>과거 보존: <strong>${inactiveHistoryCount}명</strong></span>` : ''}
     <span>표시 합계: <strong>${totalPaidMonths}개월 (${fmtMoney(totalPaidMonths * MONTHLY_DUES_AMOUNT)})</strong></span>
   `;
 }
@@ -2361,6 +2517,7 @@ async function loadExecutives() {
       return;
     }
     state.executives = Array.isArray(res.executives) ? res.executives : [];
+    if (res.directorySync) state.directorySync = res.directorySync;
     state.executivesLoaded = true;
     renderExecutives();
   } catch (err) {
@@ -2398,11 +2555,58 @@ function renderExecutives() {
   `).join('');
 }
 
+function populateExecMemberSelect(exec = null) {
+  const sel = document.getElementById('editExecMemberSelect');
+  if (!sel) return;
+  const activeMembers = state.members
+    .filter(m => !m.inactive && m.name)
+    .map(m => ({
+      ...m,
+      fullName: m.fullName || `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim()
+    }))
+    .sort((a, b) =>
+      String(a.orgName || '').localeCompare(String(b.orgName || ''), 'ko') ||
+      String(a.name || '').localeCompare(String(b.name || ''), 'ko')
+    );
+
+  let html = '<option value="">-- 직접 입력 또는 주소록에서 선택 --</option>';
+  activeMembers.forEach((m, idx) => {
+    const label = `${m.orgName ? m.orgName + ' · ' : ''}${m.fullName}`;
+    html += `<option value="${idx}">${escapeHtml(label)}</option>`;
+  });
+  sel.innerHTML = html;
+  sel._candidates = activeMembers;
+
+  if (exec) {
+    const foundIdx = activeMembers.findIndex(m =>
+      (exec.memberKey && m.memberKey && m.memberKey === exec.memberKey) ||
+      ((m.fullName === exec.name || m.name === exec.name) && (!exec.org || m.orgName === exec.org))
+    );
+    sel.value = foundIdx >= 0 ? String(foundIdx) : '';
+  } else {
+    sel.value = '';
+  }
+}
+
+function onExecMemberSelectChange() {
+  const sel = document.getElementById('editExecMemberSelect');
+  if (!sel || !sel._candidates) return;
+  const idx = sel.value === '' ? -1 : Number(sel.value);
+  if (idx < 0 || !sel._candidates[idx]) return;
+  const chosen = sel._candidates[idx];
+  document.getElementById('editExecName').value = chosen.fullName || chosen.name || '';
+  if (chosen.orgName) {
+    document.getElementById('editExecOrg').value = chosen.orgName;
+  }
+}
+
 function openExecutiveModal(exec = null) {
   if (!isExecutiveAdmin()) {
     showToast('임원진 관리는 회장·총무 등 관리자만 가능합니다.');
     return;
   }
+  renderDirectorySyncBanners();
+  populateExecMemberSelect(exec);
   document.getElementById('execModalTitle').textContent = exec ? '👥 임원 정보 수정' : '👥 임원 추가';
   document.getElementById('editExecRow').value = exec ? (exec.rowIndex || '') : '';
   document.getElementById('editExecOrigRole').value = exec ? (exec.role || '') : '';
