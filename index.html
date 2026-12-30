@@ -474,6 +474,15 @@
     display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   }
   .msg-status-tag.sent { background: #dbeafe; color: #1e40af; }
+  .msg-status-tag.sending { background: #fef3c7; color: #92400e; }
+  .msg-card.sending { opacity: 0.85; border-left: 4px solid #f59e0b; background: #fffdf5; }
+  .swr-sync-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 0.72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;
+    white-space: nowrap;
+  }
+  .swr-sync-pill.hidden { display: none; }
 
   /* Master Directory Sync Banner */
   .dir-sync-banner {
@@ -850,8 +859,9 @@
       <div class="card-title">
         <span>📊 수입지출현황</span>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <span id="ledgerSyncPill" class="swr-sync-pill hidden">↻ 업데이트 중...</span>
           <span id="ledgerModeBadge" class="mode-badge readonly">🔒 열람 전용</span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="loadIncomeExpense(true)">새로고침</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadIncomeExpense(true, true)">새로고침</button>
           <button type="button" class="btn btn-primary btn-sm" id="btnNewLedgerItem" style="display:none;" onclick="openLedgerModal()">+ 내역 추가</button>
         </div>
       </div>
@@ -925,9 +935,10 @@
       <div id="execSubInfo">
         <div class="card-title">
           <span>👥 임원진 소개</span>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <button class="btn btn-outline btn-sm" onclick="loadExecutives()">새로고침</button>
-            <button class="btn btn-primary btn-sm" id="btnNewExecutive" style="display:none;" onclick="openExecutiveModal()">+ 임원 변경</button>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span id="execSyncPill" class="swr-sync-pill hidden">↻ 업데이트 중...</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="loadExecutives(true)">새로고침</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnNewExecutive" style="display:none;" onclick="openExecutiveModal()">+ 임원 변경</button>
           </div>
         </div>
         <div id="execSourceBanner" class="dir-sync-banner portal" style="display:none;"></div>
@@ -939,8 +950,9 @@
       <div id="execSubMessages" style="display:none;">
         <div class="card-title">
           <span>💬 메시지 남기기</span>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false)">새로고침</button>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span id="msgSyncPill" class="swr-sync-pill hidden">↻ 업데이트 중...</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false, true)">새로고침</button>
             <button type="button" class="btn btn-primary btn-sm" onclick="openMessageModal()">+ 메시지 작성</button>
           </div>
         </div>
@@ -1131,7 +1143,81 @@ const LS_URL_KEY = 'nam_script_url_v3';
 const LS_AUTH_KEY = 'nam_saved_auth_v3';
 const LS_LAST_USER_KEY = 'nam_last_user_v3';
 const LS_FONT_KEY = 'nam_font_size_v3';
+const SWR_CACHE_PREFIX = 'nam_swr_v1::';
+const SWR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const MONTHLY_DUES_AMOUNT = 20000;
+
+function getSwrUserScope() {
+  if (!state || !state.auth || !state.user || !state.user.name) return '';
+  return normalizePureName(state.user.name) || String(state.user.name).trim();
+}
+
+function getSwrKey(bucket) {
+  const scope = getSwrUserScope();
+  if (!scope || !bucket) return '';
+  return `${SWR_CACHE_PREFIX}${scope}::${bucket}`;
+}
+
+function swrCacheGet(bucket) {
+  const key = getSwrKey(bucket);
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.ts !== 'number') return null;
+    if (Date.now() - parsed.ts > SWR_MAX_AGE_MS) {
+      localStorage.removeItem(key);
+      return null;
+    }
+    return parsed.data;
+  } catch (e) {
+    return null;
+  }
+}
+
+function swrCacheSet(bucket, data) {
+  const key = getSwrKey(bucket);
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }));
+  } catch (e) {}
+}
+
+function swrCacheRemovePrefix(bucketPrefix) {
+  const scope = getSwrUserScope();
+  if (!scope) return;
+  const fullPrefix = `${SWR_CACHE_PREFIX}${scope}::${bucketPrefix || ''}`;
+  try {
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(fullPrefix)) toRemove.push(k);
+    }
+    toRemove.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+}
+
+function clearAllSwrCache(keepCurrentUser = false) {
+  const keepPrefix = keepCurrentUser && getSwrUserScope()
+    ? `${SWR_CACHE_PREFIX}${getSwrUserScope()}::`
+    : '';
+  try {
+    const toRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(SWR_CACHE_PREFIX)) continue;
+      if (keepPrefix && k.startsWith(keepPrefix)) continue;
+      toRemove.push(k);
+    }
+    toRemove.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+}
+
+function setSwrPill(id, visible) {
+  const el = document.getElementById(id);
+  if (el) el.classList.toggle('hidden', !visible);
+}
 
 
 const state = {
@@ -1426,10 +1512,16 @@ function enterApp(user, auth, data) {
   state.ledgerCanEdit = { '총회비': false, '1남전도회': false, '2남전도회': false };
   state.ledgerLoaded = false;
   state.pendingDeleteLedgerId = null;
+  clearAllSwrCache(true);
   updateUnreadBadge(0);
   switchExecSubTab('info', true);
   const newExecBtn = document.getElementById('btnNewExecutive');
   if (newExecBtn) newExecBtn.style.display = isExecutiveAdmin() ? 'inline-flex' : 'none';
+  const cachedMsgs = swrCacheGet('messages');
+  if (cachedMsgs && Array.isArray(cachedMsgs.messages)) {
+    state.messages = cachedMsgs.messages;
+    updateUnreadBadge(typeof cachedMsgs.unreadCount === 'number' ? cachedMsgs.unreadCount : computeLocalUnreadCount());
+  }
   loadMessages(true);
 
   initAppHistory();
@@ -1483,6 +1575,7 @@ async function handleLogin(autoAuth = null) {
 }
 
 function handleLogout() {
+  clearAllSwrCache(false);
   localStorage.removeItem(LS_AUTH_KEY);
   state.auth = null;
   state.user = null;
@@ -2047,14 +2140,13 @@ function switchTab(tabName, options = {}) {
   if (tabName === 'list') renderReportList();
   if (tabName === 'dues') renderDuesTable();
   if (tabName === 'ledger') {
-    if (!state.ledgerLoaded) loadIncomeExpense();
-    else renderIncomeExpense();
+    loadIncomeExpense(false);
   }
   if (tabName === 'executives') {
     if (state.execSubTab === 'messages') {
       loadMessages(false);
-    } else if (!state.executivesLoaded) {
-      loadExecutives();
+    } else {
+      loadExecutives(false);
     }
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2922,16 +3014,44 @@ function sortExecutivesList(list) {
   });
 }
 
-async function loadExecutives() {
+async function loadExecutives(forceRefresh = false) {
   if (!state.auth) return;
   const wrap = document.getElementById('executivesList');
-  if (wrap) {
+  let hasImmediateView = state.executives.length > 0;
+  if (!hasImmediateView) {
+    const cached = swrCacheGet('executives');
+    if (cached && Array.isArray(cached.executives)) {
+      state.executives = sortExecutivesList(cached.executives);
+      if (Array.isArray(cached.candidates)) state.executiveCandidates = cached.candidates;
+      if (cached.directorySync) state.directorySync = cached.directorySync;
+      const srcBanner = document.getElementById('execSourceBanner');
+      if (srcBanner) {
+        if (cached.executiveSource === '기관_결재선') {
+          srcBanner.textContent = '🔗 기관_결재선(단일 원본)과 자동 연동 중 · 임원 변경 시 결재선·포털·수입지출 권한이 자동 갱신됩니다.';
+          srcBanner.style.display = 'block';
+        } else {
+          srcBanner.style.display = 'none';
+        }
+      }
+      renderExecutives();
+      hasImmediateView = state.executives.length > 0;
+    }
+  }
+
+  if (hasImmediateView) {
+    setSwrPill('execSyncPill', true);
+  } else if (wrap) {
     wrap.innerHTML = '<p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">임원진 정보를 불러오는 중...</p>';
   }
+
   try {
-    const res = await apiPost({ action: 'getExecutives', auth: state.auth });
+    const res = await apiPost({ action: 'getExecutives', auth: state.auth, forceRefresh: Boolean(forceRefresh) });
     if (!res.ok) {
-      if (wrap) wrap.innerHTML = `<p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">${escapeHtml(res.error || '임원진 정보를 불러오지 못했습니다.')}</p>`;
+      if (!hasImmediateView && wrap) {
+        wrap.innerHTML = `<p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">${escapeHtml(res.error || '임원진 정보를 불러오지 못했습니다.')}</p>`;
+      } else {
+        showToast(res.error || '임원진 동기화에 실패했습니다.', 3600);
+      }
       return;
     }
     state.executives = sortExecutivesList(Array.isArray(res.executives) ? res.executives : []);
@@ -2948,10 +3068,22 @@ async function loadExecutives() {
         srcBanner.style.display = 'none';
       }
     }
+    swrCacheSet('executives', {
+      executives: state.executives,
+      candidates: state.executiveCandidates,
+      directorySync: state.directorySync,
+      executiveSource: res.executiveSource || ''
+    });
     state.executivesLoaded = true;
     renderExecutives();
   } catch (err) {
-    if (wrap) wrap.innerHTML = `<p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">불러오기 오류: ${escapeHtml(err.message)}</p>`;
+    if (!hasImmediateView && wrap) {
+      wrap.innerHTML = `<p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">불러오기 오류: ${escapeHtml(err.message)}</p>`;
+    } else {
+      showToast('임원진 동기화 오류: ' + err.message, 3600);
+    }
+  } finally {
+    setSwrPill('execSyncPill', false);
   }
 }
 
@@ -3172,8 +3304,10 @@ async function saveExecutive() {
     }
     closeExecutiveModal();
     state.ledgerLoaded = false;
+    swrCacheRemovePrefix('executives');
+    swrCacheRemovePrefix('ledger::');
     showToast(rowIndex ? '임원 정보가 기관_결재선에 반영되었습니다.' : '임원이 기관_결재선에 반영되었습니다.');
-    await loadExecutives();
+    await loadExecutives(true);
     await syncFromServer(false);
   } catch (err) {
     showToast('저장 오류: ' + err.message);
@@ -3203,8 +3337,10 @@ async function deleteExecutiveByIndex(idx) {
       return;
     }
     state.ledgerLoaded = false;
+    swrCacheRemovePrefix('executives');
+    swrCacheRemovePrefix('ledger::');
     showToast('임원 정보가 해제되었습니다.');
-    await loadExecutives();
+    await loadExecutives(true);
     await syncFromServer(false);
   } catch (err) {
     showToast('삭제 오류: ' + err.message);
@@ -3306,7 +3442,7 @@ function switchExecSubTab(subTab, skipLoad = false) {
   if (msgEl) msgEl.style.display = next === 'messages' ? 'block' : 'none';
 
   if (skipLoad) return;
-  if (next === 'info' && !state.executivesLoaded) loadExecutives();
+  if (next === 'info') loadExecutives(false);
   if (next === 'messages') {
     renderLastSentBanner();
     loadMessages(false);
@@ -3346,15 +3482,30 @@ function computeLocalUnreadCount() {
   }).length;
 }
 
-async function loadMessages(silent = false) {
+async function loadMessages(silent = false, forceRefresh = false) {
   if (!state.auth) return;
   const wrap = document.getElementById('messagesList');
+  let hasImmediateView = state.messages.length > 0;
+  if (!hasImmediateView) {
+    const cached = swrCacheGet('messages');
+    if (cached && Array.isArray(cached.messages)) {
+      state.messages = cached.messages;
+      const cCount = typeof cached.unreadCount === 'number' ? cached.unreadCount : computeLocalUnreadCount();
+      updateUnreadBadge(cCount);
+      if (!silent) renderMessages();
+      hasImmediateView = state.messages.length > 0;
+    }
+  }
+
   if (!silent) {
     showMessageError('');
-    if (wrap) {
+    if (hasImmediateView) {
+      setSwrPill('msgSyncPill', true);
+    } else if (wrap) {
       wrap.innerHTML = '<p class="hint-text" style="text-align:center; padding:24px 0;">메시지를 불러오는 중...</p>';
     }
   }
+
   try {
     const res = await apiPost({ action: 'getMessages', auth: state.auth });
     if (!res.ok) {
@@ -3362,11 +3513,11 @@ async function loadMessages(silent = false) {
       state.messagesError = errMsg;
       if (!silent) {
         showMessageError('메시지 조회 오류: ' + errMsg);
-        if (wrap) {
+        if (!hasImmediateView && wrap) {
           wrap.innerHTML = `
             <div style="text-align:center; padding:24px 0;">
               <p class="hint-text" style="color:#dc2626; margin-bottom:10px;">${escapeHtml(errMsg)}</p>
-              <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false)">다시 시도</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false, true)">다시 시도</button>
             </div>
           `;
         }
@@ -3376,26 +3527,31 @@ async function loadMessages(silent = false) {
     }
     state.messagesError = '';
     showMessageError('');
-    state.messages = Array.isArray(res.messages) ? res.messages : [];
+    const serverMsgs = Array.isArray(res.messages) ? res.messages : [];
+    const pendingSending = state.messages.filter(m => m && m._sending);
+    state.messages = pendingSending.concat(serverMsgs);
     state.messagesLoaded = true;
     const count = typeof res.unreadCount === 'number' ? res.unreadCount : computeLocalUnreadCount();
     updateUnreadBadge(count);
+    swrCacheSet('messages', { messages: serverMsgs, unreadCount: count });
     renderMessages();
   } catch (err) {
     const errMsg = '메시지 불러오기 오류: ' + err.message;
     state.messagesError = errMsg;
     if (!silent) {
       showMessageError(errMsg);
-      if (wrap) {
+      if (!hasImmediateView && wrap) {
         wrap.innerHTML = `
           <div style="text-align:center; padding:24px 0;">
             <p class="hint-text" style="color:#dc2626; margin-bottom:10px;">${escapeHtml(errMsg)}</p>
-            <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false)">다시 시도</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false, true)">다시 시도</button>
           </div>
         `;
       }
       showToast(errMsg, 4000);
     }
+  } finally {
+    setSwrPill('msgSyncPill', false);
   }
 }
 
@@ -3408,7 +3564,7 @@ function renderMessages() {
       wrap.innerHTML = `
         <div style="text-align:center; padding:24px 0;">
           <p class="hint-text" style="color:#dc2626; margin-bottom:10px;">${escapeHtml(state.messagesError)}</p>
-          <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false)">다시 시도</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="loadMessages(false, true)">다시 시도</button>
         </div>
       `;
     } else {
@@ -3419,14 +3575,15 @@ function renderMessages() {
 
   const myName = state.user ? state.user.name : '';
   wrap.innerHTML = state.messages.map((m, idx) => {
-    const isMine = typeof m.isMine === 'boolean' ? m.isMine : isSamePureName(m.author, myName);
-    const isNewForMe = !m.isRead && !isMine;
-    const statusLabel = m.isRead ? '읽음' : (isMine ? '보낸 메시지' : '새 메시지');
-    const statusClass = m.isRead ? 'read' : (isMine ? 'sent' : 'new');
+    const isSending = Boolean(m._sending);
+    const isMine = isSending || (typeof m.isMine === 'boolean' ? m.isMine : isSamePureName(m.author, myName));
+    const isNewForMe = !isSending && !m.isRead && !isMine;
+    const statusLabel = isSending ? '⏳ 전송 중' : (m.isRead ? '읽음' : (isMine ? '보낸 메시지' : '새 메시지'));
+    const statusClass = isSending ? 'sending' : (m.isRead ? 'read' : (isMine ? 'sent' : 'new'));
     const hasTitle = Boolean(String(m.title || '').trim());
     const headingText = hasTitle ? m.title : `${m.target || '임원진'}님께 보낸 메시지`;
     return `
-      <div class="msg-card ${isNewForMe ? 'unread' : ''}">
+      <div class="msg-card ${isSending ? 'sending' : (isNewForMe ? 'unread' : '')}">
         <div class="msg-top">
           <div class="msg-title">${escapeHtml(headingText)}</div>
           <span class="msg-status-tag ${statusClass}">${statusLabel}</span>
@@ -3436,7 +3593,7 @@ function renderMessages() {
         </div>
         <div class="msg-body">${escapeHtml(m.content)}</div>
         <div class="msg-actions">
-          ${(!m.isRead && !isMine) ? `<button type="button" class="btn-read-check" onclick="markMessageAsRead('${escapeHtml(m.id)}')">✓ 읽음 확인</button>` : ''}
+          ${(!isSending && !m.isRead && !isMine) ? `<button type="button" class="btn-read-check" onclick="markMessageAsRead('${escapeHtml(m.id)}')">✓ 읽음 확인</button>` : ''}
           <button type="button" class="btn-kakao" onclick="shareMessageToKakao(${idx})">💬 카카오톡으로 전달</button>
         </div>
       </div>
@@ -3555,9 +3712,28 @@ async function submitMessage() {
     return;
   }
 
-  const btn = document.getElementById('btnPostMsg');
-  btn.disabled = true;
-  btn.textContent = '전송 중...';
+  // Optimistic UI: 모달을 즉시 닫고 '전송 중' 항목을 목록 최상단에 즉시 표시
+  const tempId = 'TMP_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  const optimisticMsg = {
+    id: tempId,
+    author: state.user ? state.user.name : '',
+    target,
+    title: '',
+    content,
+    createdAt: '전송 중...',
+    isRead: false,
+    isMine: true,
+    _sending: true
+  };
+  closeMessageModal();
+  if (state.currentTab !== 'executives') {
+    switchTab('executives');
+  }
+  switchExecSubTab('messages', true);
+  showMessageError('');
+  state.messages = [optimisticMsg, ...state.messages];
+  renderMessages();
+
   try {
     const res = await apiPost({
       action: 'postMessage',
@@ -3568,35 +3744,37 @@ async function submitMessage() {
     });
     if (!res.ok) {
       const errMsg = res.error || '메시지 등록에 실패했습니다.';
-      showMessageModalError(errMsg);
-      showToast(errMsg, 4200);
+      state.messages = state.messages.filter(m => m.id !== tempId);
+      renderMessages();
+      showMessageError('메시지 전송 실패: ' + errMsg + ' (전송이 취소되었습니다)');
+      showToast('메시지 전송 실패: ' + errMsg, 4200);
       return;
     }
-    state.lastSentMessage = res.message || {
-      id: '',
+    const confirmed = res.message || {
+      id: tempId.replace('TMP_', 'M_'),
       author: state.user ? state.user.name : '',
       target,
       title: '',
       content,
-      createdAt: todayIso(),
+      createdAt: `${todayIso()} ${nowTimeHm()}`,
       isRead: false,
       isMine: true
     };
-    closeMessageModal();
-    if (state.currentTab !== 'executives') {
-      switchTab('executives');
-    }
-    switchExecSubTab('messages', true);
-    renderLastSentBanner();
+    state.messages = state.messages.map(m => (m.id === tempId ? confirmed : m));
+    state.lastSentMessage = confirmed;
+    swrCacheSet('messages', {
+      messages: state.messages.filter(m => !m._sending),
+      unreadCount: computeLocalUnreadCount()
+    });
+    renderMessages();
     showToast(`${target}님께 메시지를 남겼습니다.`);
     await loadMessages(false);
   } catch (err) {
-    const errMsg = '메시지 등록 오류: ' + err.message;
-    showMessageModalError(errMsg);
-    showToast(errMsg, 4200);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = '보내기';
+    const errMsg = err && err.message ? err.message : '네트워크 오류';
+    state.messages = state.messages.filter(m => m.id !== tempId);
+    renderMessages();
+    showMessageError('메시지 전송 오류: ' + errMsg + ' (전송이 취소되었습니다)');
+    showToast('메시지 전송 오류: ' + errMsg, 4200);
   }
 }
 
@@ -3610,7 +3788,12 @@ async function markMessageAsRead(id) {
     }
     const target = state.messages.find(m => m.id === id);
     if (target) target.isRead = true;
-    updateUnreadBadge(computeLocalUnreadCount());
+    const nextUnread = computeLocalUnreadCount();
+    updateUnreadBadge(nextUnread);
+    swrCacheSet('messages', {
+      messages: state.messages.filter(m => !m._sending),
+      unreadCount: nextUnread
+    });
     renderMessages();
     showToast('읽음 처리되었습니다.');
   } catch (err) {
@@ -3777,7 +3960,7 @@ function updateLedgerEditControls() {
   return editable;
 }
 
-async function loadIncomeExpense(showMsg = false) {
+async function loadIncomeExpense(showMsg = false, forceRefresh = false) {
   if (!state.auth) return;
   populateLedgerYearSelect();
   const reqSeq = ++state.ledgerReqSeq;
@@ -3788,10 +3971,31 @@ async function loadIncomeExpense(showMsg = false) {
   const emptyEl = document.getElementById('ledgerEmptyState');
   const emptySubEl = document.getElementById('ledgerEmptySubNote');
   const wrap = document.getElementById('ledgerTableWrap');
-  if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">수입·지출 내역을 불러오는 중...</td></tr>';
-  if (wrap) wrap.style.display = 'block';
-  if (emptyEl) emptyEl.style.display = 'none';
-  if (emptySubEl) emptySubEl.style.display = 'none';
+
+  const cacheBucket = `ledger::${state.ledgerCategory}::${state.ledgerYear}`;
+  const cached = !forceRefresh ? swrCacheGet(cacheBucket) : null;
+  let hasImmediateView = false;
+
+  if (cached && Array.isArray(cached.rows)) {
+    state.ledgerRows = cached.rows;
+    state.ledgerSummary = cached.summary || { carryOver: 0, currentYearIncome: 0, totalExpense: 0, currentBalance: 0, count: 0 };
+    state.ledgerAutoCarryOver = cached.autoCarryOver || null;
+    state.ledgerTotalSheetRows = typeof cached.totalSheetRows === 'number' ? cached.totalSheetRows : cached.rows.length;
+    if (cached.canEdit) state.ledgerCanEdit = cached.canEdit;
+    if (Array.isArray(cached.years) && cached.years.length) state.ledgerYears = cached.years;
+    populateLedgerYearSelect();
+    renderIncomeExpense();
+    hasImmediateView = true;
+  }
+
+  if (hasImmediateView) {
+    setSwrPill('ledgerSyncPill', true);
+  } else {
+    if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">수입·지출 내역을 불러오는 중...</td></tr>';
+    if (wrap) wrap.style.display = 'block';
+    if (emptyEl) emptyEl.style.display = 'none';
+    if (emptySubEl) emptySubEl.style.display = 'none';
+  }
 
   try {
     const res = await apiPost({
@@ -3799,13 +4003,16 @@ async function loadIncomeExpense(showMsg = false) {
       auth: state.auth,
       category: state.ledgerCategory,
       year: state.ledgerYear,
-      autoSelectYear: !state.ledgerLoaded
+      autoSelectYear: !state.ledgerLoaded && !hasImmediateView,
+      forceRefresh: Boolean(forceRefresh)
     });
     if (reqSeq !== state.ledgerReqSeq) return;
     if (!res.ok) {
       const errMsg = res.error || '수입·지출 내역을 불러오지 못했습니다.';
       showLedgerActionError(errMsg);
-      if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(errMsg)}</td></tr>`;
+      if (!hasImmediateView && tbody) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(errMsg)}</td></tr>`;
+      }
       return;
     }
     if (res.category) state.ledgerCategory = normalizeLedgerCategory(res.category) || state.ledgerCategory;
@@ -3822,6 +4029,14 @@ async function loadIncomeExpense(showMsg = false) {
     };
     if (Array.isArray(res.years) && res.years.length) state.ledgerYears = res.years;
     state.ledgerLoaded = true;
+    swrCacheSet(`ledger::${state.ledgerCategory}::${state.ledgerYear}`, {
+      rows: state.ledgerRows,
+      summary: state.ledgerSummary,
+      autoCarryOver: state.ledgerAutoCarryOver,
+      totalSheetRows: state.ledgerTotalSheetRows,
+      canEdit: state.ledgerCanEdit,
+      years: state.ledgerYears
+    });
     populateLedgerYearSelect();
     renderIncomeExpense();
     if (showMsg) showToast(`${state.ledgerYear}년 ${state.ledgerCategory} 내역을 불러왔습니다.`);
@@ -3829,7 +4044,13 @@ async function loadIncomeExpense(showMsg = false) {
     if (reqSeq !== state.ledgerReqSeq) return;
     const errMsg = '불러오기 오류: ' + err.message;
     showLedgerActionError(errMsg);
-    if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(errMsg)}</td></tr>`;
+    if (!hasImmediateView && tbody) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(errMsg)}</td></tr>`;
+    }
+  } finally {
+    if (reqSeq === state.ledgerReqSeq) {
+      setSwrPill('ledgerSyncPill', false);
+    }
   }
 }
 
@@ -4042,8 +4263,9 @@ async function saveLedgerItem() {
     }
     closeLedgerModal();
     state.ledgerYear = date.slice(0, 4);
+    swrCacheRemovePrefix('ledger::');
     showToast(id ? '내역이 수정되었습니다.' : '내역이 등록되었습니다.');
-    await loadIncomeExpense(false);
+    await loadIncomeExpense(false, true);
   } catch (err) {
     const errMsg = '저장 오류: ' + err.message;
     showLedgerModalError(errMsg);
@@ -4085,8 +4307,9 @@ async function confirmDeleteLedgerItem(idx) {
       return;
     }
     state.pendingDeleteLedgerId = null;
+    swrCacheRemovePrefix('ledger::');
     showToast('내역이 삭제되었습니다.');
-    await loadIncomeExpense(false);
+    await loadIncomeExpense(false, true);
   } catch (err) {
     const errMsg = '삭제 오류: ' + err.message;
     showLedgerActionError(errMsg);
