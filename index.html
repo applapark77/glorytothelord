@@ -893,9 +893,10 @@
           <span>👥 임원진 소개</span>
           <div style="display:flex; gap:6px; align-items:center;">
             <button class="btn btn-outline btn-sm" onclick="loadExecutives()">새로고침</button>
-            <button class="btn btn-primary btn-sm" id="btnNewExecutive" style="display:none;" onclick="openExecutiveModal()">+ 임원 추가</button>
+            <button class="btn btn-primary btn-sm" id="btnNewExecutive" style="display:none;" onclick="openExecutiveModal()">+ 임원 변경</button>
           </div>
         </div>
+        <div id="execSourceBanner" class="dir-sync-banner portal" style="display:none;"></div>
         <div id="executivesList" class="exec-grid">
           <p class="hint-text" style="text-align:center; padding:24px 0; grid-column:1/-1;">임원진 정보를 불러오는 중...</p>
         </div>
@@ -1122,10 +1123,11 @@ const state = {
   messagesLoaded: false,
   unreadMessageCount: 0,
   ledgerCategory: '총회비',
-  ledgerYear: String(Math.max(2026, new Date().getFullYear())),
-  ledgerYears: ['2026'],
+  ledgerYear: '2026',
+  ledgerYears: ['2027', '2026'],
   ledgerRows: [],
   ledgerSummary: null,
+  ledgerTotalSheetRows: 0,
   ledgerCanEdit: { '총회비': false, '1남전도회': false, '2남전도회': false },
   ledgerLoaded: false,
   selectedDocId: null,
@@ -1667,31 +1669,91 @@ function getSortedOrgMembers(orgName, includeInactive = false) {
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
 }
 
-function resolveDuesFullName(year, orgName, member) {
-  const fullName = member.fullName || `${member.name || ''}${member.role ? ' ' + member.role : ''}`.trim();
-  const exactKey = `${year}|${orgName}|${fullName}`;
-  if (Object.prototype.hasOwnProperty.call(state.dues, exactKey)) {
-    return fullName;
+function normalizeMemberName(str) {
+  let s = String(str || '').trim();
+  if (!s) return '';
+  // '·' 뒤의 구역 정보 (예: · 2구역, · 4구역장 등) 제거
+  s = s.split('·')[0].trim();
+  // 괄호 부가정보 제거
+  s = s.replace(/\([^)]*\)/g, '').trim();
+  const titleWords = [
+    '담임목사', '부목사', '협동목사', '원로목사', '목사',
+    '안수집사', '서리집사', '명예집사', '집사',
+    '명예권사', '권사',
+    '원로장로', '시무장로', '협동장로', '장로',
+    '전도사', '강도사', '선교사',
+    '부구역장', '구역장', '권찰', '성도', '청년'
+  ];
+  const titleSet = new Set(titleWords);
+  const tokens = s.split(/\s+/).filter(Boolean);
+  while (tokens.length > 1 && titleSet.has(tokens[tokens.length - 1])) {
+    tokens.pop();
   }
-  const baseName = String(member.name || '').trim();
-  if (baseName) {
-    const prefix = `${year}|${orgName}|`;
+  s = tokens.join('');
+  if (tokens.length === 1) {
+    const suffixRe = new RegExp('(?:' + titleWords.join('|') + ')$');
+    const stripped = s.replace(suffixRe, '');
+    if (stripped.length >= 2) s = stripped;
+  }
+  return s;
+}
+
+function findMatchingDuesKeys(year, orgName, nameOrMember) {
+  const rawName = typeof nameOrMember === 'string'
+    ? nameOrMember
+    : (nameOrMember.fullName || `${nameOrMember.name || ''}${nameOrMember.role ? ' ' + nameOrMember.role : ''}`.trim());
+  const prefix = `${year}|${orgName}|`;
+  const exactKey = `${prefix}${rawName}`;
+  const targetNorm = normalizeMemberName(rawName);
+  const matched = [];
+  const seen = new Set();
+
+  if (Object.prototype.hasOwnProperty.call(state.dues, exactKey)) {
+    matched.push(exactKey);
+    seen.add(exactKey);
+  }
+  if (targetNorm) {
     const keys = Object.keys(state.dues);
     for (let i = 0; i < keys.length; i++) {
-      if (!keys[i].startsWith(prefix)) continue;
-      const candidateFull = keys[i].slice(prefix.length);
-      const candidateBase = candidateFull.split(' ')[0].trim();
-      if (candidateBase === baseName) {
-        return candidateFull;
+      const k = keys[i];
+      if (!k.startsWith(prefix) || seen.has(k)) continue;
+      const candidateFull = k.slice(prefix.length);
+      if (normalizeMemberName(candidateFull) === targetNorm) {
+        matched.push(k);
+        seen.add(k);
       }
     }
   }
-  return fullName;
+  return matched;
+}
+
+function resolveDuesFullName(year, orgName, member) {
+  const fullName = member.fullName || `${member.name || ''}${member.role ? ' ' + member.role : ''}`.trim();
+  const curKeys = findMatchingDuesKeys(year, orgName, member);
+  if (curKeys.length > 0) {
+    return curKeys[0].slice(`${year}|${orgName}|`.length);
+  }
+  const prevYear = String((Number(year) || new Date().getFullYear()) - 1);
+  const prevKeys = findMatchingDuesKeys(prevYear, orgName, member);
+  if (prevKeys.length > 0) {
+    return prevKeys[0].slice(`${prevYear}|${orgName}|`.length);
+  }
+  // 신규 행 생성 시에도 '· 구역' 정보는 제외한 깔끔한 성명+직분 형식 사용
+  return fullName.split('·')[0].trim() || fullName;
 }
 
 function getDuesPaidMonths(year, orgName, fullName) {
-  const key = `${year}|${orgName}|${fullName}`;
-  return Array.isArray(state.dues[key]) ? state.dues[key] : [];
+  const keys = findMatchingDuesKeys(year, orgName, fullName);
+  if (!keys.length) return [];
+  if (keys.length === 1) {
+    return Array.isArray(state.dues[keys[0]]) ? state.dues[keys[0]] : [];
+  }
+  const merged = new Set();
+  keys.forEach(k => {
+    const arr = Array.isArray(state.dues[k]) ? state.dues[k] : [];
+    arr.forEach(m => merged.add(m));
+  });
+  return Array.from(merged).sort((a, b) => a - b);
 }
 
 function renderDirectorySyncBanners() {
@@ -1752,8 +1814,10 @@ function isRegularMember(orgName, fullName, baseYear) {
   const prevPaid = getDuesPaidMonths(String(y - 1), orgName, fullName);
   if (curPaid.length > 0 || prevPaid.length > 0) return true;
 
+  const targetNorm = normalizeMemberName(fullName);
   const mem = state.members.find(m =>
-    m.orgName === orgName && `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim() === fullName
+    m.orgName === orgName &&
+    normalizeMemberName(m.fullName || `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim()) === targetNorm
   );
   return Boolean(mem && mem.active);
 }
@@ -2603,9 +2667,14 @@ function renderDuesTable() {
 
   const visibleMembers = [];
   const matchedDuesKeys = new Set();
+  const matchedNormNames = new Set();
 
-  // 1) 활성 회원 (신규 납부 대상)
+  // 1) 활성 회원 (신규 납부 대상 — 순수 성명+소속 기준으로 기존 회비_납부 기록과 통합 매칭)
   allOrgMembers.filter(m => !m.inactive).forEach(m => {
+    const normName = normalizeMemberName(m.fullName || m.name);
+    if (normName) matchedNormNames.add(normName);
+    const matchingKeys = findMatchingDuesKeys(year, orgName, m);
+    matchingKeys.forEach(k => matchedDuesKeys.add(k));
     const duesFullName = resolveDuesFullName(year, orgName, m);
     matchedDuesKeys.add(`${year}|${orgName}|${duesFullName}`);
     const regular = isRegularMember(orgName, duesFullName, year);
@@ -2618,6 +2687,10 @@ function renderDuesTable() {
 
   // 2) 비활성(휴면/전출) 회원 중 해당 연도 납부 기록이 있는 경우에만 과거 조회용으로 보존 표시
   allOrgMembers.filter(m => m.inactive).forEach(m => {
+    const normName = normalizeMemberName(m.fullName || m.name);
+    if (normName) matchedNormNames.add(normName);
+    const matchingKeys = findMatchingDuesKeys(year, orgName, m);
+    matchingKeys.forEach(k => matchedDuesKeys.add(k));
     const duesFullName = resolveDuesFullName(year, orgName, m);
     const paidList = getDuesPaidMonths(year, orgName, duesFullName);
     if (paidList.length > 0) {
@@ -2627,13 +2700,15 @@ function renderDuesTable() {
     }
   });
 
-  // 3) 원본 주소록에 없더라도 기존 회비_납부 시트에 납부 기록이 남아 있는 과거 행 보존 표시
+  // 3) 원본 주소록에 실제로 없는 과거 회원 중 기존 회비_납부 시트에 납부 기록이 남아 있는 행만 보존 표시
   const duesPrefix = `${year}|${orgName}|`;
   Object.keys(state.dues).forEach(k => {
     if (!k.startsWith(duesPrefix) || matchedDuesKeys.has(k)) return;
+    const histFullName = k.slice(duesPrefix.length);
+    const histNorm = normalizeMemberName(histFullName);
+    if (histNorm && matchedNormNames.has(histNorm)) return;
     const paidList = Array.isArray(state.dues[k]) ? state.dues[k] : [];
     if (paidList.length === 0) return;
-    const histFullName = k.slice(duesPrefix.length);
     inactiveHistoryCount++;
     visibleMembers.push({
       orgName,
@@ -2731,8 +2806,10 @@ async function toggleDuesCell(orgName, fullName, month) {
       return;
     }
     if (typeof res.isRegular === 'boolean') {
+      const targetNorm = normalizeMemberName(fullName);
       const targetMem = state.members.find(m =>
-        m.orgName === orgName && `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim() === fullName
+        m.orgName === orgName &&
+        normalizeMemberName(m.fullName || `${m.name || ''}${m.role ? ' ' + m.role : ''}`.trim()) === targetNorm
       );
       if (targetMem) targetMem.active = res.isRegular;
       renderDuesTable();
@@ -2810,6 +2887,15 @@ async function loadExecutives() {
       state.executiveCandidates = res.candidates;
     }
     if (res.directorySync) state.directorySync = res.directorySync;
+    const srcBanner = document.getElementById('execSourceBanner');
+    if (srcBanner) {
+      if (res.executiveSource === '기관_결재선') {
+        srcBanner.textContent = '🔗 기관_결재선(단일 원본)과 자동 연동 중 · 임원 변경 시 결재선·포털·수입지출 권한이 자동 갱신됩니다.';
+        srcBanner.style.display = 'block';
+      } else {
+        srcBanner.style.display = 'none';
+      }
+    }
     state.executivesLoaded = true;
     renderExecutives();
   } catch (err) {
@@ -3028,8 +3114,10 @@ async function saveExecutive() {
       return;
     }
     closeExecutiveModal();
-    showToast(rowIndex ? '임원 정보가 수정되었습니다.' : '임원이 추가되었습니다.');
+    state.ledgerLoaded = false;
+    showToast(rowIndex ? '임원 정보가 기관_결재선에 반영되었습니다.' : '임원이 기관_결재선에 반영되었습니다.');
     await loadExecutives();
+    await syncFromServer(false);
   } catch (err) {
     showToast('저장 오류: ' + err.message);
   } finally {
@@ -3057,8 +3145,10 @@ async function deleteExecutiveByIndex(idx) {
       showToast(res.error || '삭제에 실패했습니다.');
       return;
     }
-    showToast('임원 정보가 삭제되었습니다.');
+    state.ledgerLoaded = false;
+    showToast('임원 정보가 해제되었습니다.');
     await loadExecutives();
+    await syncFromServer(false);
   } catch (err) {
     showToast('삭제 오류: ' + err.message);
   }
@@ -3328,10 +3418,10 @@ function populateLedgerYearSelect() {
   const sel = document.getElementById('ledgerYear');
   if (!sel) return;
   const curYear = String(Math.max(2026, new Date().getFullYear()));
-  const set = new Set(['2026', curYear, state.ledgerYear, ...(state.ledgerYears || [])].filter(Boolean));
+  const set = new Set(['2026', '2027', curYear, state.ledgerYear, ...(state.ledgerYears || [])].filter(Boolean));
   const years = Array.from(set).sort((a, b) => String(b).localeCompare(String(a)));
   sel.innerHTML = years.map(y => `<option value="${escapeHtml(y)}">${escapeHtml(y)}년</option>`).join('');
-  sel.value = years.includes(state.ledgerYear) ? state.ledgerYear : years[0];
+  sel.value = years.includes(state.ledgerYear) ? state.ledgerYear : '2026';
 }
 
 function setLedgerCategory(cat) {
@@ -3365,14 +3455,17 @@ async function loadIncomeExpense(showMsg = false) {
       action: 'getIncomeExpense',
       auth: state.auth,
       category: state.ledgerCategory,
-      year: state.ledgerYear
+      year: state.ledgerYear,
+      autoSelectYear: !state.ledgerLoaded
     });
     if (!res.ok) {
       if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:24px; color:#dc2626;">${escapeHtml(res.error || '수입·지출 내역을 불러오지 못했습니다.')}</td></tr>`;
       return;
     }
+    if (res.year) state.ledgerYear = String(res.year);
     state.ledgerRows = Array.isArray(res.rows) ? res.rows : [];
     state.ledgerSummary = res.summary || { carryOver: 0, currentYearIncome: 0, totalExpense: 0, currentBalance: 0, count: 0 };
+    state.ledgerTotalSheetRows = typeof res.totalSheetRows === 'number' ? res.totalSheetRows : state.ledgerRows.length;
     state.ledgerCanEdit = res.canEdit || { '총회비': false, '1남전도회': false, '2남전도회': false };
     if (Array.isArray(res.years) && res.years.length) state.ledgerYears = res.years;
     state.ledgerLoaded = true;
@@ -3411,8 +3504,12 @@ function renderIncomeExpense() {
   if (!state.ledgerRows.length) {
     if (wrap) wrap.style.display = 'none';
     if (emptyEl) {
+      const sheetEmptyHint = state.ledgerTotalSheetRows === 0
+        ? '<div class="hint-text" style="margin-bottom:10px;">※ <strong>수입지출_내역</strong> 시트가 아직 비어 있습니다. 시트 상단 메뉴에서 2026 초기 시드를 1회 등록하거나 내역을 추가해 주세요.</div>'
+        : '';
       emptyEl.innerHTML = `
-        <div style="margin-bottom:10px;">${escapeHtml(state.ledgerYear)}년 <strong>${escapeHtml(cat)}</strong>에 등록된 수입·지출 내역이 없습니다.</div>
+        <div style="margin-bottom:8px;">${escapeHtml(state.ledgerYear)}년 <strong>${escapeHtml(cat)}</strong>에 등록된 수입·지출 내역이 없습니다.</div>
+        ${sheetEmptyHint}
         ${editable ? `<button type="button" class="btn btn-primary btn-sm" onclick="openLedgerModal()">+ 첫 내역 추가</button>` : ''}
       `;
       emptyEl.style.display = 'block';
